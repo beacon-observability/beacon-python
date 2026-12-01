@@ -7,7 +7,7 @@
   },
   "contract": {
     "repository": "https://github.com/beacon-observability/beacon-security-spec",
-    "commit": "d9d76e5a41d974d294bb596e06918bb954319bf6",
+    "commit": "e6cc821991b8e7ae5ac73937fe36dee3a197f868",
     "schemaVersion": 2,
     "fingerprintVersion": 1,
     "schemaSha256": "e8051b48413c3a430dc2f0ea8cd4e24414bb58a6b082b2786602d98a82ab02e7",
@@ -15,6 +15,6 @@
     "exportProfile": "beacon-security-log-body-v1",
     "exportProfileSchemaSha256": "5a46ed5600234f54a81d682b1a413ffacbcc0b1b4580f70a76d608f080b187ec",
     "evidenceSchemaSha256": "e8051b48413c3a430dc2f0ea8cd4e24414bb58a6b082b2786602d98a82ab02e7",
-    "logRecordSchemaSha256": "d8e0b029c7372f6cb0c7ccf7207be27f8ac347fc14a7f8b953c5fa020ae463d6"
+    "logRecordSchemaSha256": "0221a52ce3693b6c2c5a1c1d21a2c4aa29536a84586033df876f06b4854d0033"
   }
 }

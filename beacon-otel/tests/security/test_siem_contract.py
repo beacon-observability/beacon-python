@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from platform import python_version
 from typing import Any
 
 import pytest
@@ -239,6 +240,7 @@ def test_real_otel_http_transport(
         )
         attributes = {a.key: a.value.string_value for a in record.attributes}
         assert attributes == log_binding.attributes(event)
+        assert attributes["language_version"] == python_version()
         assert result == log_binding.payload(event)
         assert "\n" not in record.body.string_value
         assert "\r" not in record.body.string_value
@@ -404,7 +406,10 @@ def test_shared_log_binding_vectors(name: str) -> None:
         str(log_binding.event_time(event["observed_at"]))
         == expected["time_unix_nano"]
     )
-    assert log_binding.attributes(event) == expected["attributes"]
+    assert log_binding.attributes(event) == {
+        **expected["attributes"],
+        "language_version": python_version(),
+    }
     VALIDATOR.validate(json.loads(encoded))
 
 

@@ -265,7 +265,7 @@ a classification, not a safety verdict.
 
 ### Security log export
 
-Security exports follow the pinned [log binding](https://github.com/beacon-observability/beacon-security-spec/blob/d9d76e5a41d974d294bb596e06918bb954319bf6/spec/log-record-binding.md).
+Security exports follow the pinned [log binding](https://github.com/beacon-observability/beacon-security-spec/blob/e6cc821991b8e7ae5ac73937fe36dee3a197f868/spec/log-record-binding.md).
 Body is compact, single-line UTF-8 JSON validated by
 [`log-body-v1.schema.json`](src/beacon_security/log-body-v1.schema.json).
 There is no SIEM envelope or `message` wrapper. `schema_version` stays 2;
@@ -278,6 +278,9 @@ fractional digits. Invalid, unset or signed-int64-overflowing times fail export
 explicitly instead of using flush time. Findings move their occurrence ID to
 LogRecord `event_id`; inventory uses the unchanged deterministic SHA-256 ID per
 collection and part. `source` and `event.name` remain LogRecord attributes.
+Finding and inventory logs include `language_version` from
+`platform.python_version()`, for example `3.12.3`. Diagnostic evidence JSONL
+retains the same attribute.
 Resource, scope, INFO severity, transport and trace/span associations are unchanged.
 `span_id` identifies the span active at detection; missing context is omitted.
 

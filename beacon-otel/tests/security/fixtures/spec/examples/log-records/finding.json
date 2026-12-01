@@ -4,6 +4,7 @@
   "attributes": {
     "event_id": "ev-6c196664-ef4a-4c11-83ed-b932da1e5a95",
     "source": "beacon_security",
-    "event.name": "beacon.security.finding"
+    "event.name": "beacon.security.finding",
+    "language_version": "21"
   }
 }

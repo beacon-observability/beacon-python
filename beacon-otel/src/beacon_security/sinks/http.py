@@ -292,7 +292,7 @@ def install(patches, seen) -> set[str]:
 
     httpx = (
         optional_import("httpx")
-        if config.dependency_supported("httpx", ">=0.28,<0.29")
+        if config.dependency_supported("httpx", ">=0.28,<0.30")
         else None
     )
     if httpx is not None:

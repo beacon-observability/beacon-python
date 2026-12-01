@@ -1,0 +1,1 @@
+Report the Python runtime version as the ``language_version`` attribute on Beacon Security findings and SBOM inventory logs. Support outbound HTTP observation with HTTPX 0.29.
