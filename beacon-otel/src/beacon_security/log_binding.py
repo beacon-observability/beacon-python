@@ -7,9 +7,11 @@ import json
 import re
 from collections.abc import Mapping
 from datetime import datetime, timezone
+from platform import python_version
 from typing import Any
 
 PROFILE = "beacon-security-log-body-v1"
+_LANGUAGE_VERSION = python_version()
 _TIME = re.compile(
     r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z", re.ASCII
 )
@@ -53,6 +55,7 @@ def attributes(event: Mapping[str, Any]) -> dict[str, str]:
         "event_id": event_id,
         "source": event["source"],
         "event.name": event["event_name"],
+        "language_version": _LANGUAGE_VERSION,
     }
 
 

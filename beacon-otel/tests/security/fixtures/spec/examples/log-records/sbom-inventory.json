@@ -4,6 +4,7 @@
   "attributes": {
     "event_id": "inventory-c5cb4476f8f99ae482b9b8ef4a3315b3108a917a353614e0b82fe889fb6a9a95",
     "source": "beacon_security_sbom",
-    "event.name": "beacon.security.sbom.inventory"
+    "event.name": "beacon.security.sbom.inventory",
+    "language_version": "21"
   }
 }

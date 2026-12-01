@@ -47,6 +47,11 @@
             "beacon.security.finding",
             "beacon.security.sbom.inventory"
           ]
+        },
+        "language_version": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Language version of the application process. Java producers report the Java major version as a string."
         }
       },
       "additionalProperties": true
