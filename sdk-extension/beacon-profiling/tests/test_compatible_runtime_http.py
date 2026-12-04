@@ -62,7 +62,7 @@ def test_http_environment_name_keeps_real_multipart_pprof_upload(monkeypatch):
         event = json.loads(received["parts"]["event.json"])
         assert event["family"] == "python"
         assert event["attachments"] == ["auto.pprof"]
-        assert "service:multipart-regression" in event["tags_profiler"]
+        assert "service.name:multipart-regression" in event["tags_profiler"].split(",")
         profile = pprof_pb2.Profile.FromString(
             gzip.decompress(received["parts"]["auto.pprof"])
         )

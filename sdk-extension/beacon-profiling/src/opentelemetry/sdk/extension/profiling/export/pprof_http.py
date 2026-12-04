@@ -131,12 +131,11 @@ class PPROFHTTPExporter:
         start_time_unix_nano: int | None,
         end_time_unix_nano: int | None,
     ) -> tuple[str, bytes]:
-        service = self._resolve_service(resource)
         event = {
             "version": "4",
             "family": "python",
             "attachments": ["auto.pprof"],
-            "tags_profiler": self._format_tags(service, resource),
+            "tags_profiler": self._format_tags(resource),
             "start": _format_timestamp(
                 start_time_unix_nano
                 or datetime.datetime.now(tz=datetime.timezone.utc).timestamp()
@@ -159,9 +158,8 @@ class PPROFHTTPExporter:
         ]
         return _encode_multipart_formdata(event=event, files=files)
 
-    def _format_tags(self, service: str, resource: Resource | None) -> str:
+    def _format_tags(self, resource: Resource | None) -> str:
         tags = {
-            "service": service,
             "runtime-id": self._runtime_id,
             "host": self._host,
             "language": "python",
@@ -169,35 +167,15 @@ class PPROFHTTPExporter:
             "runtime_version": self._runtime_version,
             "profiler_version": __version__,
         }
-        env_name = self._resolve_env(resource)
-        if env_name:
-            tags["env"] = env_name
-        version = self._resolve_version(resource)
-        if version:
-            tags["version"] = version
+        identity = {
+            "service.name": _resource_attribute(resource, "service.name") or self._service,
+            "deployment.environment.name": _resource_attribute(resource, "deployment.environment.name") or self._env,
+            "service.version": _resource_attribute(resource, "service.version") or self._version,
+        }
+        for key, value in identity.items():
+            if value:
+                tags[key] = value.replace("\r", " ").replace("\n", " ").replace(",", "_")
         return ",".join(f"{key}:{value}" for key, value in tags.items())
-
-    def _resolve_service(self, resource: Resource | None) -> str:
-        return (
-            _resource_attribute(resource, "service.name")
-            or self._service
-            or "unknown_service"
-        )
-
-    def _resolve_env(self, resource: Resource | None) -> str | None:
-        return (
-            _resource_attribute(
-                resource,
-                "deployment.environment.name",
-                "deployment.environment",
-            )
-            or self._env
-        )
-
-    def _resolve_version(self, resource: Resource | None) -> str | None:
-        return (
-            _resource_attribute(resource, "service.version") or self._version
-        )
 
     def _write_payload(self, payload: bytes) -> str | None:
         if not self._pprof_path:
@@ -256,13 +234,12 @@ def _parse_headers(value: str) -> Dict[str, str]:
     return headers
 
 
-def _resource_attribute(resource: Resource | None, *keys: str) -> str | None:
+def _resource_attribute(resource: Resource | None, key: str) -> str | None:
     if resource is None:
         return None
-    for key in keys:
-        value = resource.attributes.get(key)
-        if isinstance(value, str) and value:
-            return value
+    value = resource.attributes.get(key)
+    if isinstance(value, str) and value:
+        return value
     return None
 
 

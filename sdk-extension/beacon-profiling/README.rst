@@ -139,6 +139,12 @@ The ``file`` exporter ignores all OTLP endpoint and transport settings.
 It writes gzip pprof files to the configured directory, without network uploads.
 
 The ``http`` configuration name selects the existing multipart/pprof uploader.
+It sends nonempty ``service.name``, ``deployment.environment.name``, and
+``service.version`` values in ``event.json.tags_profiler``. Receivers group
+those keys under ``service``, ``env``, and ``service_version`` respectively.
+The top-level event ``version`` remains the upload protocol version. See the
+`Beacon Profiling service identity contract <https://github.com/beacon-observability/beacon-spec/blob/main/spec/profiling-service-identity.md>`_.
+
 The ``otlp`` exporter name is reserved for future OTLP Profiles support and is
 currently rejected by environment-based selection. Sampling and profile encoding
 are unchanged. This uploader does not inherit the trace exporter's protocol or shared

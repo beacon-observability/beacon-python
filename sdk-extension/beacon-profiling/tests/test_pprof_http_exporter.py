@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import errno
+import json
+from email import policy
+from email.parser import BytesParser
 from unittest.mock import Mock
 
 import pytest
@@ -9,6 +12,14 @@ from opentelemetry.sdk.extension.profiling.export.pprof_http import (
     PPROFHTTPExporter,
 )
 from opentelemetry.sdk.resources import Resource
+
+
+def _multipart_parts(request: dict) -> dict[str, bytes]:
+    content_type = request["headers"]["Content-Type"].encode()
+    multipart = BytesParser(policy=policy.default).parsebytes(
+        b"Content-Type: " + content_type + b"\r\n\r\n" + request["data"]
+    )
+    return {part.get_filename(): part.get_payload(decode=True) for part in multipart.iter_parts()}
 
 
 def test_pprof_http_exporter_posts_multipart_payload(monkeypatch, tmp_path):
@@ -47,19 +58,59 @@ def test_pprof_http_exporter_posts_multipart_payload(monkeypatch, tmp_path):
     kwargs = session.post.call_args.kwargs
     assert kwargs["url"] == "http://agent:8126/profiling/v1/input"
     assert kwargs["headers"]["X-API-Key"] == "api-key"
-    assert kwargs["headers"]["Content-Type"].startswith(
-        "multipart/form-data; boundary="
-    )
-    body = kwargs["data"]
-    assert b'filename="event.json"' in body
-    assert b'filename="auto.pprof"' in body
-    assert b'"family": "python"' in body
-    assert b"service:svc" in body
-    assert b"env:prod" in body
-    assert b"version:1.2.3" in body
-    assert payload in body
+    assert kwargs["headers"]["Content-Type"].startswith("multipart/form-data; boundary=")
+    parts = _multipart_parts(kwargs)
+    event = json.loads(parts["event.json"])
+    assert event["family"] == "python"
+    assert event["version"] == "4"
+    assert event["attachments"] == ["auto.pprof"]
+    tags = dict(tag.split(":", 1) for tag in event["tags_profiler"].split(","))
+    assert tags["service.name"] == "svc"
+    assert tags["deployment.environment.name"] == "prod"
+    assert tags["service.version"] == "1.2.3"
+    assert {"service", "env", "version", "service_version"}.isdisjoint(tags)
+    assert parts["auto.pprof"] == payload
     files = list(tmp_path.glob("prof*.pprof"))
     assert files
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        None,
+        Resource(
+            {
+                "service.name": "",
+                "deployment.environment.name": "",
+                "deployment.environment": "legacy",
+                "service.version": "",
+            },
+        ),
+    ],
+)
+def test_http_upload_omits_missing_or_empty_identity(
+    resource: Resource | None,
+) -> None:
+    session = Mock()
+    session.post.return_value = Mock(status_code=202)
+    exporter = PPROFHTTPExporter(session=session, pprof_path="")
+
+    assert exporter.export(b"profile", resource=resource).name == "SUCCESS"
+
+    parts = _multipart_parts(session.post.call_args.kwargs)
+    event = json.loads(parts["event.json"])
+    tags = dict(tag.split(":", 1) for tag in event["tags_profiler"].split(","))
+    assert {
+        "service.name",
+        "deployment.environment.name",
+        "deployment.environment",
+        "service.version",
+        "service_version",
+        "version",
+        "service",
+        "env",
+    }.isdisjoint(tags)
+    assert event["version"] == "4"
 
 
 def test_pprof_http_exporter_handles_failure(monkeypatch, tmp_path):
