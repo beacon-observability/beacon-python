@@ -29,7 +29,7 @@ The primary development branch is `main`. Run `uvx --from uv==0.12.1 uv lock --c
 
 ## Product and Upstream
 
-- [Beacon product home](https://github.com/beacon-observability/beacon)
+- [Beacon Docs](https://beacon-observability.github.io/docs/)
 - [OpenTelemetry Python Contrib](https://github.com/open-telemetry/opentelemetry-python-contrib)
 
 The upstream source layout, package names, and [license](LICENSE) are preserved. `beacon-otel` and `beacon-profiling` are released as independent packages and do not overwrite artifacts published by other projects.

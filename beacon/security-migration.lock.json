@@ -6,7 +6,7 @@
     "subdirectory": "python"
   },
   "contract": {
-    "repository": "https://github.com/beacon-observability/beacon-security-spec",
+    "repository": "https://github.com/beacon-observability/beacon-spec",
     "commit": "e6cc821991b8e7ae5ac73937fe36dee3a197f868",
     "schemaVersion": 2,
     "fingerprintVersion": 1,
