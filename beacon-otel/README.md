@@ -153,7 +153,7 @@ and an OTLP Collector endpoint; it deliberately leaves local output disabled.
 
 The language-neutral event, identity, configuration, fingerprint, and runtime
 SBOM contract is maintained in
-[beacon-security-spec](https://github.com/beacon-observability/beacon-security-spec).
+[Beacon Security specification](https://github.com/beacon-observability/beacon-spec/blob/main/SECURITY-SPEC.md).
 This wheel carries an immutable contract revision in
 [`security-spec.properties`](src/beacon_security/security-spec.properties).
 
@@ -265,7 +265,7 @@ a classification, not a safety verdict.
 
 ### Security log export
 
-Security exports follow the pinned [log binding](https://github.com/beacon-observability/beacon-security-spec/blob/e6cc821991b8e7ae5ac73937fe36dee3a197f868/spec/log-record-binding.md).
+Security exports follow the pinned [log binding](https://github.com/beacon-observability/beacon-spec/blob/e6cc821991b8e7ae5ac73937fe36dee3a197f868/spec/log-record-binding.md).
 Body is compact, single-line UTF-8 JSON validated by
 [`log-body-v1.schema.json`](src/beacon_security/log-body-v1.schema.json).
 There is no SIEM envelope or `message` wrapper. `schema_version` stays 2;

@@ -1,6 +1,6 @@
 # Beacon Python Release Process
 
-The main `beacon-otel` package and the optional `beacon-profiling` package are released under the same product version. Beacon Security is embedded in `beacon-otel`; it does not add a third distribution, version, or publication job. Installation examples inherited from upstream or the historical `gtrace` package are not evidence of a Beacon release. Refer to actual release tags in the [product repository](https://github.com/beacon-observability/beacon).
+The main `beacon-otel` package and the optional `beacon-profiling` package are released under the same product version. Beacon Security is embedded in `beacon-otel`; it does not add a third distribution, version, or publication job. Installation examples inherited from upstream or the historical `gtrace` package are not evidence of a Beacon release. Refer to actual release tags in the [Beacon Python repository](https://github.com/beacon-observability/beacon-python/releases).
 
 The public product name is Beacon Python and the command entry point is `beacon`; the `gtrace` command must not be restored or released. Distribution package names are `beacon-otel` and `beacon-profiling`. The legacy `gtrace` name is used only for historical branches and source provenance. The [`beacon`](https://pypi.org/project/beacon/) and [`beacon-python`](https://pypi.org/project/beacon-python/) names on public PyPI already belong to other projects and cannot be used as distribution names for this project.
 

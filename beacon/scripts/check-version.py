@@ -263,7 +263,7 @@ def check_security_provenance() -> None:
     )
     require(
         contract["repository"]
-        == "https://github.com/beacon-observability/beacon-security-spec",
+        == "https://github.com/beacon-observability/beacon-spec",
         "Unexpected Security contract repository",
     )
     require(
