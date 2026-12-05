@@ -430,13 +430,28 @@ class _BuildSupport:
             "component": application,
             "tools": {"components": tools},
         }
+        components = list(records.values())
+        if self.local_output_mode == "package":
+            components = []
+            for record in records.values():
+                component = {**record}
+                evidence = {**component.pop("evidence", {})}
+                evidence.pop("occurrences", None)
+                if evidence:
+                    component["evidence"] = evidence
+                component["properties"] = [
+                    item
+                    for item in record.get("properties", ())
+                    if item["name"] != "beacon:security:sbom:lifecycle"
+                ]
+                components.append(component)
         return {
             "bomFormat": "CycloneDX",
             "specVersion": "1.7",
             "serialNumber": "urn:uuid:" + self.instance_id,
             "version": 1,
             "metadata": metadata,
-            "components": list(records.values()),
+            "components": components,
             "dependencies": dependencies,
             "compositions": [
                 {

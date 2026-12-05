@@ -224,8 +224,8 @@ class Exporter:
         event: dict,
         span_context: Any = None,
         evidence: bool = False,
-    ) -> None:
-        """Enqueue one event without blocking or changing the caller's value."""
+    ) -> bool:
+        """Enqueue one event without blocking and report admission."""
 
         try:
             copied = project_event(
@@ -233,9 +233,9 @@ class Exporter:
             )
         except BaseException:
             self._loss("beacon.security.invalid_event")
-            return
+            return False
         if copied is None:
-            return
+            return False
         if (
             copied.get("event_name") == FINDING
             and copied["attack_evidence"]["status"] == "no_evidence"
@@ -243,21 +243,21 @@ class Exporter:
                 "beacon.security.export.no-evidence.enabled", False
             )
         ):
-            return
+            return False
         try:
             channel = (
                 "sbom" if copied.get("event_name") == INVENTORY else "security"
             )
         except BaseException:
             self._loss("beacon.security.invalid_event")
-            return
+            return False
         target = (
             self._sbom_queue if channel == "sbom" else self._security_queue
         )
         frozen_context = self._freeze_context(span_context, copied)
         if not self._running:
             self._loss(channel + ".closed", copied)
-            return
+            return False
         try:
             entry = _Entry(copied, frozen_context, bool(evidence))
             if channel == "security":
@@ -272,6 +272,8 @@ class Exporter:
             self._loss(channel + ".enqueue_failed", copied)
         else:
             self._count(channel + ".queued")
+            return True
+        return False
 
     def delivery(self) -> dict:
         with self._counter_lock:

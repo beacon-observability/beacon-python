@@ -19,7 +19,7 @@ def component_identity(name: str, version: str) -> dict[str, str]:
     }
 
 
-def dependency_snapshot(event, records, identity):
+def dependency_entries(records):
     unique = {}
     for record in records:
         if record.get("type") != "library" or not any(
@@ -32,7 +32,16 @@ def dependency_snapshot(event, records, identity):
             record["name"], record.get("version", "")
         )
         unique[json.dumps(dependency, sort_keys=True)] = dependency
-    rows = [unique[key] for key in sorted(unique)]
+    return [unique[key] for key in sorted(unique)]
+
+
+def dependency_snapshot(event, records, identity):
+    return encode_dependency_snapshot(
+        event, dependency_entries(records), identity
+    )
+
+
+def encode_dependency_snapshot(event, rows, identity):
     envelope = event_record(
         {
             **event,

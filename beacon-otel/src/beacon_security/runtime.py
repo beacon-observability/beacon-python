@@ -64,9 +64,13 @@ class Runtime:
         atexit.register(self.close)
 
     def _sbom_event(self, event):
-        self.exporter.emit(event)
-        if event.get("event_name") == "beacon.security.sbom.inventory":
+        admitted = self.exporter.emit(event)
+        if (
+            admitted
+            and event.get("event_name") == "beacon.security.sbom.inventory"
+        ):
             self.exporter.ledger.sbom(event)
+        return admitted
 
     def close(self, timeout=1.5):
         if self.closed or self.pid != os.getpid():

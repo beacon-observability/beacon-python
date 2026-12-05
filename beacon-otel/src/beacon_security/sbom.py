@@ -24,6 +24,11 @@ from typing import Any
 
 from . import config
 from ._sbom_build import _BuildSupport
+from ._sbom_events import (
+    component_identity,
+    dependency_entries,
+    encode_dependency_snapshot,
+)
 from ._sbom_metadata import (
     _archive_path,
     _bounded,
@@ -92,6 +97,12 @@ class SbomInventory(_MetadataSupport, _BuildSupport):
         self.refresh_seconds = _setting_int(
             "beacon.security.sbom.refresh.seconds", 300
         )
+        self.resend_seconds = _setting_int(
+            "beacon.security.sbom.resend-interval-seconds", 1800
+        )
+        self.local_output_mode = config.text(
+            "beacon.security.sbom.local-output-mode", "full"
+        )
         self.max_archive_bytes = _setting_int(
             "beacon.security.sbom.max.archive.bytes", 64 * 1024 * 1024
         )
@@ -145,6 +156,9 @@ class SbomInventory(_MetadataSupport, _BuildSupport):
         self._last_failure_at = ""
         self._last_refresh_at = ""
         self._last_inventory_observed_at = ""
+        self._last_accepted_entries: list[dict[str, str]] | None = None
+        self._last_published_monotonic = 0.0
+        self._retry_publication = False
         self._last_error_type = ""
         self._last_success_monotonic = 0.0
         self._last_failure_monotonic = 0.0
@@ -476,20 +490,27 @@ class SbomInventory(_MetadataSupport, _BuildSupport):
         ):
             raise ValueError("incomplete_dependency_inventory")
 
-        from ._sbom_events import dependency_snapshot
-
-        snapshot_events = dependency_snapshot(
-            {
-                "event_name": "beacon.security.sbom.inventory",
-                "instance_id": self.instance_id,
-                "observed_at": observed_at,
-                "started_at": self.started_at,
-                "uptime_ms": uptime_ms,
-            },
-            records.values(),
-            self.identity,
+        entries = dependency_entries(records.values())
+        publish = (
+            self._retry_publication
+            or entries != self._last_accepted_entries
+            or now - self._last_published_monotonic >= self.resend_seconds
         )
-        from ._sbom_events import component_identity
+        snapshot_events = (
+            encode_dependency_snapshot(
+                {
+                    "event_name": "beacon.security.sbom.inventory",
+                    "instance_id": self.instance_id,
+                    "observed_at": observed_at,
+                    "started_at": self.started_at,
+                    "uptime_ms": uptime_ms,
+                },
+                entries,
+                self.identity,
+            )
+            if publish
+            else []
+        )
 
         components = {
             ref: component_identity(record["name"], record.get("version", ""))
@@ -524,9 +545,14 @@ class SbomInventory(_MetadataSupport, _BuildSupport):
                 "reasons": reasons,
                 "quality": quality,
             }
-        for event in snapshot_events:
-            self._emit(event)
-        self._last_inventory_observed_at = observed_at
+        if snapshot_events:
+            self._last_inventory_observed_at = observed_at
+            self._retry_publication = True
+            admitted = [self._emit(event) for event in snapshot_events]
+            if all(admitted):
+                self._last_accepted_entries = entries
+                self._last_published_monotonic = now
+                self._retry_publication = False
 
     @staticmethod
     def _write_temp(value: dict[str, Any], parent: Path, prefix: str) -> Path:
@@ -536,8 +562,9 @@ class SbomInventory(_MetadataSupport, _BuildSupport):
         path = Path(name)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                json.dump(value, stream, ensure_ascii=False, indent=2)
-                stream.write("\n")
+                json.dump(
+                    value, stream, ensure_ascii=False, separators=(",", ":")
+                )
                 stream.flush()
                 os.fsync(stream.fileno())
         except Exception:
@@ -593,13 +620,11 @@ class SbomInventory(_MetadataSupport, _BuildSupport):
                 "reasons": sorted(snapshot["reasons"]),
             }
 
-    def _emit(self, event: dict[str, Any]) -> None:
+    def _emit(self, event: dict[str, Any]) -> bool:
         callback = self.emit_callback
         if callback is None:
-            return
+            return False
         try:
-            callback(event)
+            return callback(event) is not False
         except Exception:
-            # Export callbacks are outside the inventory's persistence contract.
-            # A broken observer must not stop refreshes or invalidate a snapshot.
-            return
+            return False

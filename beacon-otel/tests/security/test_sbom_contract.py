@@ -550,7 +550,7 @@ def test_sbom_rechecks_editable_root_symlinks_on_each_refresh(
     assert inventory.resolve("qa_editable")["name"] == "qa-editable"
 
 
-def test_unchanged_inventory_republishes_without_history(
+def test_unchanged_inventory_skips_until_resend_without_history(
     monkeypatch, tmp_path
 ):
     from beacon_security._sbom_metadata import _MetadataCache
@@ -572,6 +572,9 @@ def test_unchanged_inventory_republishes_without_history(
     )
     inventory.refresh()
     inventory.refresh()
+    assert len(events) == 1
+    inventory._last_published_monotonic -= inventory.resend_seconds
+    inventory.refresh()
     assert len(events) == 2
     assert all(
         event["event_name"] == "beacon.security.sbom.inventory"
@@ -583,6 +586,105 @@ def test_unchanged_inventory_republishes_without_history(
     assert not (output / "sbom-history.json").exists()
     assert not (output / "application.cdx.json").exists()
     inventory.close()
+
+
+def test_partial_admission_retries_every_part(monkeypatch, tmp_path):
+    from beacon_security import sbom
+    from beacon_security._sbom_events import component_identity
+    from beacon_security._sbom_metadata import _MetadataCache
+
+    _sbom_env(
+        monkeypatch,
+        tmp_path,
+        BEACON_SECURITY_LOCAL_OUTPUT_ENABLED="false",
+        BEACON_SECURITY_EVIDENCE_MAX_BYTES="2048",
+    )
+    entries = [component_identity(f"package-{i}", "1.0") for i in range(120)]
+    attempts = []
+
+    def admit(event):
+        attempts.append(event)
+        return len(attempts) != 2
+
+    inventory = sbom.SbomInventory({}, tmp_path, admit)
+    monkeypatch.setattr(inventory, "_loaded_modules", list)
+    monkeypatch.setattr(
+        inventory, "_load_metadata", lambda now: _MetadataCache(now, [], {})
+    )
+    monkeypatch.setattr(sbom, "dependency_entries", lambda _records: entries)
+    inventory.refresh()
+    part_count = len(attempts)
+    assert part_count > 1
+    inventory.refresh()
+    inventory.refresh()
+    assert len(attempts) == part_count * 2
+    first, retry = attempts[:part_count], attempts[part_count:]
+    assert first[0]["observed_at"] < retry[0]["observed_at"]
+    assert [part["dependencies"] for part in first] == [
+        part["dependencies"] for part in retry
+    ]
+
+
+def test_package_document_keeps_distinct_artifacts_with_same_purl(
+    monkeypatch, tmp_path
+):
+    from beacon_security.sbom import SbomInventory
+
+    _sbom_env(
+        monkeypatch, tmp_path, BEACON_SECURITY_SBOM_LOCAL_OUTPUT_MODE="package"
+    )
+    inventory = SbomInventory({}, tmp_path, None)
+    assert inventory.local_output_mode == "package"
+    app = inventory._application_record()
+    artifacts = {}
+    for value in ("a", "b"):
+        artifact = value * 64
+        ref = f"urn:beacon:security:component:{artifact}"
+        artifacts[ref] = {
+            "type": "library",
+            "name": "library",
+            "version": "1.0",
+            "purl": "pkg:pypi/library@1.0",
+            "bom-ref": ref,
+            "hashes": [{"alg": "SHA-256", "content": artifact}],
+            "licenses": [{"license": {"id": "MIT"}}],
+            "evidence": {
+                "occurrences": [{"location": f"fixtures/{value}.whl"}]
+            },
+            "properties": [
+                {"name": "beacon:security:sbom:loaded", "value": "true"},
+                {"name": "beacon:security:sbom:lifecycle", "value": "current"},
+            ],
+        }
+    edges = [{"ref": app["bom-ref"], "dependsOn": list(artifacts)}]
+    args = (
+        app,
+        inventory._tools([]),
+        artifacts,
+        edges,
+        {"runtime_only"},
+        {},
+        "c" * 64,
+    )
+    package = inventory._document(*args)
+    inventory.local_output_mode = "full"
+    full = inventory._document(*args)
+    package_path = inventory._write_temp(package, tmp_path, "package-")
+    full_path = inventory._write_temp(full, tmp_path, "full-")
+    assert _validate_official_schema(package_path) == []
+    assert _validate_official_schema(full_path) == []
+    assert package_path.stat().st_size < full_path.stat().st_size
+    assert full_path.stat().st_size < len(json.dumps(full, indent=2).encode())
+    assert package["dependencies"] == full["dependencies"] == edges
+    assert [
+        component["bom-ref"] for component in package["components"]
+    ] == list(artifacts)
+    for component in package["components"]:
+        original = artifacts[component["bom-ref"]]
+        assert "evidence" not in component
+        assert _properties(component)["beacon:security:sbom:loaded"] == "true"
+        for key in ("name", "version", "purl", "hashes", "licenses"):
+            assert component[key] == original[key]
 
 
 def test_failed_collection_keeps_last_inventory_until_recovery(
@@ -632,6 +734,9 @@ def test_failed_collection_keeps_last_inventory_until_recovery(
     monkeypatch.setattr(
         inventory, "_load_metadata", lambda now: _MetadataCache(now, [], {})
     )
+    inventory.refresh()
+    assert len(events) == 1
+    inventory._last_published_monotonic -= inventory.resend_seconds
     inventory.refresh()
     assert len(events) == 2
     assert events[1]["observed_at"] > events[0]["observed_at"]
