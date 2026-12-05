@@ -167,11 +167,16 @@ only two INFO events:
 | `source` | `event_name` | Trigger |
 | --- | --- | --- |
 | `beacon_security` | `beacon.security.finding` | One matched finding per request and fingerprint. |
-| `beacon_security_sbom` | `beacon.security.sbom.inventory` | Every successful dependency collection, including unchanged and empty lists. |
+| `beacon_security_sbom` | `beacon.security.sbom.inventory` | First valid collection, a dependency change (including an empty list), a timed resend, or recovery after local admission fails. |
 
 The inventory worker starts asynchronously and waits 300 seconds after each
-collection by default (`BEACON_SECURITY_SBOM_REFRESH_SECONDS`). A failed or
-incomplete collection emits nothing, leaving the last successful list intact.
+collection by default (`BEACON_SECURITY_SBOM_REFRESH_SECONDS`). An unchanged list
+is due for resend after 1800 seconds (`BEACON_SECURITY_SBOM_RESEND_INTERVAL_SECONDS`).
+Set both intervals to the same value to publish after every successful collection.
+A failed or incomplete collection emits nothing, leaving the last successful list
+intact. If a part fails local admission, the next valid collection retries the
+complete current list. Consumers assessing freshness should allow for the resend
+interval and normal collection delay.
 Each embedded payload contains `instance_id`, `observed_at`, process `started_at`,
 `uptime_ms`, and the complete current `dependencies` list. Each loaded library
 is identified by `name`, `version`, and an MD5 identity key over the compact
@@ -199,8 +204,10 @@ failed or oversized events can be dropped. Stronger attack evidence retains a
 Full representative evidence and cumulative finding counters remain in memory
 only when local diagnostic output is enabled. Local `control.json` exception
 scopes match the stable `finding_id`, so a process restart does not invalidate
-an exception. The local CycloneDX file is the current snapshot with version 1;
-no SBOM history file is maintained.
+an exception. The opt-in `application.cdx.json` file is a compact CycloneDX 1.7 snapshot.
+`BEACON_SECURITY_SBOM_LOCAL_OUTPUT_MODE` defaults to `full`, which retains all
+existing fields. Select `package` to omit component locations and redundant
+diagnostics while keeping component identities, references and dependency edges.
 
 ### Request body tracking budgets
 

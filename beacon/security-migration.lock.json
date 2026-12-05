@@ -7,7 +7,7 @@
   },
   "contract": {
     "repository": "https://github.com/beacon-observability/beacon-spec",
-    "commit": "e6cc821991b8e7ae5ac73937fe36dee3a197f868",
+    "commit": "0037f5dbf0a71b85dc4596bf35fb0487117eea80",
     "schemaVersion": 2,
     "fingerprintVersion": 1,
     "schemaSha256": "e8051b48413c3a430dc2f0ea8cd4e24414bb58a6b082b2786602d98a82ab02e7",
