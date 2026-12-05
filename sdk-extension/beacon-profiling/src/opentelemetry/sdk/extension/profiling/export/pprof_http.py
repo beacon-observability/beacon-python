@@ -168,13 +168,22 @@ class PPROFHTTPExporter:
             "profiler_version": __version__,
         }
         identity = {
-            "service.name": _resource_attribute(resource, "service.name") or self._service,
-            "deployment.environment.name": _resource_attribute(resource, "deployment.environment.name") or self._env,
-            "service.version": _resource_attribute(resource, "service.version") or self._version,
+            "service.name": _resource_attribute(resource, "service.name")
+            or self._service,
+            "deployment.environment.name": _resource_attribute(
+                resource, "deployment.environment.name"
+            )
+            or self._env,
+            "service.version": _resource_attribute(resource, "service.version")
+            or self._version,
         }
         for key, value in identity.items():
             if value:
-                tags[key] = value.replace("\r", " ").replace("\n", " ").replace(",", "_")
+                tags[key] = (
+                    value.replace("\r", " ")
+                    .replace("\n", " ")
+                    .replace(",", "_")
+                )
         return ",".join(f"{key}:{value}" for key, value in tags.items())
 
     def _write_payload(self, payload: bytes) -> str | None:

@@ -19,7 +19,10 @@ def _multipart_parts(request: dict) -> dict[str, bytes]:
     multipart = BytesParser(policy=policy.default).parsebytes(
         b"Content-Type: " + content_type + b"\r\n\r\n" + request["data"]
     )
-    return {part.get_filename(): part.get_payload(decode=True) for part in multipart.iter_parts()}
+    return {
+        part.get_filename(): part.get_payload(decode=True)
+        for part in multipart.iter_parts()
+    }
 
 
 def test_pprof_http_exporter_posts_multipart_payload(monkeypatch, tmp_path):
@@ -58,7 +61,9 @@ def test_pprof_http_exporter_posts_multipart_payload(monkeypatch, tmp_path):
     kwargs = session.post.call_args.kwargs
     assert kwargs["url"] == "http://agent:8126/profiling/v1/input"
     assert kwargs["headers"]["X-API-Key"] == "api-key"
-    assert kwargs["headers"]["Content-Type"].startswith("multipart/form-data; boundary=")
+    assert kwargs["headers"]["Content-Type"].startswith(
+        "multipart/form-data; boundary="
+    )
     parts = _multipart_parts(kwargs)
     event = json.loads(parts["event.json"])
     assert event["family"] == "python"
