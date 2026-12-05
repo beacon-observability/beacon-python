@@ -440,7 +440,9 @@ class _BuildSupport:
                 if evidence:
                     component["evidence"] = evidence
                 component["properties"] = [
-                    item for item in record.get("properties", ()) if item["name"] != "beacon:security:sbom:lifecycle"
+                    item
+                    for item in record.get("properties", ())
+                    if item["name"] != "beacon:security:sbom:lifecycle"
                 ]
                 components.append(component)
         return {

@@ -1,0 +1,1 @@
+Publish runtime SBOM inventories when dependencies change or a resend is due, and add compact CycloneDX full and package output modes.

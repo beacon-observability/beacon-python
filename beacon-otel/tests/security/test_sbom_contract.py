@@ -608,7 +608,9 @@ def test_partial_admission_retries_every_part(monkeypatch, tmp_path):
 
     inventory = sbom.SbomInventory({}, tmp_path, admit)
     monkeypatch.setattr(inventory, "_loaded_modules", list)
-    monkeypatch.setattr(inventory, "_load_metadata", lambda now: _MetadataCache(now, [], {}))
+    monkeypatch.setattr(
+        inventory, "_load_metadata", lambda now: _MetadataCache(now, [], {})
+    )
     monkeypatch.setattr(sbom, "dependency_entries", lambda _records: entries)
     inventory.refresh()
     part_count = len(attempts)
@@ -623,10 +625,14 @@ def test_partial_admission_retries_every_part(monkeypatch, tmp_path):
     ]
 
 
-def test_package_document_keeps_distinct_artifacts_with_same_purl(monkeypatch, tmp_path):
+def test_package_document_keeps_distinct_artifacts_with_same_purl(
+    monkeypatch, tmp_path
+):
     from beacon_security.sbom import SbomInventory
 
-    _sbom_env(monkeypatch, tmp_path, BEACON_SECURITY_SBOM_LOCAL_OUTPUT_MODE="package")
+    _sbom_env(
+        monkeypatch, tmp_path, BEACON_SECURITY_SBOM_LOCAL_OUTPUT_MODE="package"
+    )
     inventory = SbomInventory({}, tmp_path, None)
     assert inventory.local_output_mode == "package"
     app = inventory._application_record()
@@ -642,14 +648,24 @@ def test_package_document_keeps_distinct_artifacts_with_same_purl(monkeypatch, t
             "bom-ref": ref,
             "hashes": [{"alg": "SHA-256", "content": artifact}],
             "licenses": [{"license": {"id": "MIT"}}],
-            "evidence": {"occurrences": [{"location": f"fixtures/{value}.whl"}]},
+            "evidence": {
+                "occurrences": [{"location": f"fixtures/{value}.whl"}]
+            },
             "properties": [
                 {"name": "beacon:security:sbom:loaded", "value": "true"},
                 {"name": "beacon:security:sbom:lifecycle", "value": "current"},
             ],
         }
     edges = [{"ref": app["bom-ref"], "dependsOn": list(artifacts)}]
-    args = (app, inventory._tools([]), artifacts, edges, {"runtime_only"}, {}, "c" * 64)
+    args = (
+        app,
+        inventory._tools([]),
+        artifacts,
+        edges,
+        {"runtime_only"},
+        {},
+        "c" * 64,
+    )
     package = inventory._document(*args)
     inventory.local_output_mode = "full"
     full = inventory._document(*args)
@@ -660,14 +676,15 @@ def test_package_document_keeps_distinct_artifacts_with_same_purl(monkeypatch, t
     assert package_path.stat().st_size < full_path.stat().st_size
     assert full_path.stat().st_size < len(json.dumps(full, indent=2).encode())
     assert package["dependencies"] == full["dependencies"] == edges
-    assert [component["bom-ref"] for component in package["components"]] == list(artifacts)
+    assert [
+        component["bom-ref"] for component in package["components"]
+    ] == list(artifacts)
     for component in package["components"]:
         original = artifacts[component["bom-ref"]]
         assert "evidence" not in component
         assert _properties(component)["beacon:security:sbom:loaded"] == "true"
         for key in ("name", "version", "purl", "hashes", "licenses"):
             assert component[key] == original[key]
-
 
 
 def test_failed_collection_keeps_last_inventory_until_recovery(

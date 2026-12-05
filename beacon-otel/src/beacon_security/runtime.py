@@ -65,7 +65,10 @@ class Runtime:
 
     def _sbom_event(self, event):
         admitted = self.exporter.emit(event)
-        if admitted and event.get("event_name") == "beacon.security.sbom.inventory":
+        if (
+            admitted
+            and event.get("event_name") == "beacon.security.sbom.inventory"
+        ):
             self.exporter.ledger.sbom(event)
         return admitted
 

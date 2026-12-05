@@ -36,7 +36,9 @@ def dependency_entries(records):
 
 
 def dependency_snapshot(event, records, identity):
-    return encode_dependency_snapshot(event, dependency_entries(records), identity)
+    return encode_dependency_snapshot(
+        event, dependency_entries(records), identity
+    )
 
 
 def encode_dependency_snapshot(event, rows, identity):
