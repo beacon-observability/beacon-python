@@ -22,9 +22,10 @@ beacon --version
 
 The output should be `Beacon Python 1.1.0`.
 
-## Connecting to DataKit
+## Configuring trace and profile export
 
-The following example uses a local DataKit OTLP/gRPC trace endpoint at `127.0.0.1:4317` and a pprof endpoint at `127.0.0.1:9529`:
+This example sends traces to a local OTLP/gRPC endpoint at
+`127.0.0.1:4317` and profiles to a local HTTP endpoint at `127.0.0.1:9529`.
 
 ```bash
 export OTEL_SERVICE_NAME=beacon-python-demo

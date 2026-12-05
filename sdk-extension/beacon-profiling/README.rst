@@ -50,8 +50,7 @@ Configuration
 The following environment variables are supported:
 
 * ``OTEL_PROFILING_ENABLED``
-* ``OTEL_PROFILING_EXPORTER`` (``http`` or ``file``; defaults to ``http``;
-  legacy ``datakit`` and ``pprof_http`` names remain aliases)
+* ``OTEL_PROFILING_EXPORTER`` (``http`` or ``file``; defaults to ``http``)
 * ``OTEL_PROFILING_ENDPOINT`` (defaults to
   ``http://127.0.0.1:9529/profiling/v1/input``)
 * ``OTEL_PROFILING_PPROF_UPLOAD_URL`` (legacy explicit endpoint; takes precedence)
@@ -116,7 +115,7 @@ Examples
 --------
 
 Collect stack, exception, lock, and heap profiles and upload them over HTTP
-using the existing DataKit-compatible multipart/pprof format:
+using multipart pprof.
 
 ::
 
