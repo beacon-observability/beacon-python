@@ -530,6 +530,7 @@ wheels = [
 name = "beacon-otel"
 source = { editable = "beacon-otel" }
 dependencies = [
+    { name = "grpcio" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp" },
     { name = "opentelemetry-instrumentation" },
@@ -753,6 +754,7 @@ wsgi = [
 
 [package.metadata]
 requires-dist = [
+    { name = "grpcio", specifier = ">=1.78.0,<2" },
     { name = "beacon-profiling", marker = "extra == 'profiling'", editable = "sdk-extension/beacon-profiling" },
     { name = "opentelemetry-api", git = "https://github.com/open-telemetry/opentelemetry-python?subdirectory=opentelemetry-api&tag=v1.45.2" },
     { name = "opentelemetry-exporter-otlp", git = "https://github.com/open-telemetry/opentelemetry-python?subdirectory=exporter%2Fopentelemetry-exporter-otlp&tag=v1.45.2" },
