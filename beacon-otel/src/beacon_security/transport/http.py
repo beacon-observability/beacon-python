@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import gzip
 import http.client
+import io
 import socket
 import ssl
 import time
 from collections.abc import Callable
 from datetime import timezone
 from email.utils import parsedate_to_datetime
+from typing import Any, cast
 from urllib.parse import SplitResult, urlsplit
 
 from google.protobuf.message import DecodeError
@@ -40,11 +42,57 @@ def retry_after(value: str | None) -> float:
             return 0
 
 
+class _DeadlineReader(io.RawIOBase):
+    """Reapply remaining wall time on every raw read, including header lines."""
+
+    _raw: io.RawIOBase
+    _socket: socket.socket
+    _remaining: Callable[[], float]
+
+    def __init__(
+        self, sock: socket.socket, remaining: Callable[[], float]
+    ) -> None:
+        super().__init__()
+        self._socket = sock
+        self._remaining = remaining
+        self._raw = cast(io.RawIOBase, sock.makefile("rb", buffering=0))
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int | None:
+        remaining = self._remaining()
+        if remaining <= 0:
+            raise TimeoutError("security_http_deadline")
+        self._socket.settimeout(remaining)
+        return self._raw.readinto(buffer)
+
+    def close(self) -> None:
+        self._raw.close()
+        super().close()
+
+
+class _DeadlineResponse(http.client.HTTPResponse):
+    def __init__(
+        self,
+        sock: socket.socket,
+        *,
+        remaining: Callable[[], float],
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(sock, **kwargs)
+        # HTTPResponse has not read anything yet. Replace its default buffered
+        # reader so even a peer dripping header/body bytes cannot extend time.
+        self.fp.close()
+        self.fp = io.BufferedReader(_DeadlineReader(sock, remaining))
+
+
 class HttpProtobufTransport(RetryingTransport):
     mode: str = "http"
     _connections: dict[str, http.client.HTTPConnection]
 
     _urls: dict[str, SplitResult]
+    _sockets: dict[str, socket.socket]
 
     def __init__(
         self,
@@ -54,6 +102,7 @@ class HttpProtobufTransport(RetryingTransport):
     ) -> None:
         super().__init__(settings, context, close_deadline)
         self._connections = {}
+        self._sockets = {}
         self._urls = {}
         if bool(self.settings.cert_file) != bool(self.settings.key_file):
             raise ValueError("security_tls_cert_key_required")
@@ -99,6 +148,7 @@ class HttpProtobufTransport(RetryingTransport):
         | export_pb2.PublishSbomRequest,
         timeout: float,
     ) -> Reply:
+        deadline = time.monotonic() + timeout
         data = request.SerializeToString(deterministic=True)
         headers = {
             **dict(self.settings.headers),
@@ -110,7 +160,16 @@ class HttpProtobufTransport(RetryingTransport):
             data = gzip.compress(data, mtime=0)
             headers["Content-Encoding"] = "gzip"
         headers["Content-Length"] = str(len(data))
+
+        def remaining() -> float:
+            return self._remaining(deadline)
+
+        def response(sock: socket.socket, **kwargs: Any) -> _DeadlineResponse:
+            self._sockets[signal] = sock
+            return _DeadlineResponse(sock, remaining=remaining, **kwargs)
+
         connection = self._connection(signal, timeout)
+        connection.response_class = response
         try:
             connection.request(
                 "POST",
@@ -118,6 +177,8 @@ class HttpProtobufTransport(RetryingTransport):
                 body=data,
                 headers=headers,
             )
+            if remaining() <= 0:
+                raise TimeoutError("security_http_deadline")
             response = connection.getresponse()
             data = response.read(1048577)
             if len(data) > 1048576:
@@ -147,7 +208,13 @@ class HttpProtobufTransport(RetryingTransport):
                 message.ParseFromString(data)
             except DecodeError as error:
                 raise TransportError("invalid_response_protobuf") from error
+            if remaining() <= 0:
+                raise TimeoutError("security_http_deadline")
             return Reply(message.partial_success, delay)
+        except ssl.SSLError:
+            connection.close()
+            self._connections.pop(signal, None)
+            raise TransportError("tls_error") from None
         except (OSError, http.client.HTTPException):
             connection.close()
             self._connections.pop(signal, None)
@@ -156,14 +223,21 @@ class HttpProtobufTransport(RetryingTransport):
             connection.close()
             self._connections.pop(signal, None)
             raise
+        finally:
+            self._sockets.pop(signal, None)
 
     def close(self) -> None:
         super().close()
-        for connection in list(self._connections.values()):
-            sock = connection.sock
+        sockets = list(self._sockets.values()) + [
+            connection.sock
+            for connection in list(self._connections.values())
+            if connection.sock is not None
+        ]
+        for sock in sockets:
             if sock is not None:
                 try:
                     sock.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
+        for connection in list(self._connections.values()):
             connection.close()

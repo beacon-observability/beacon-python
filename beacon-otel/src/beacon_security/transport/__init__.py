@@ -298,6 +298,8 @@ class RetryingTransport:
                     self._request(signal, pending),
                     min(remaining, self.settings.timeout),
                 )
+                if self._remaining(deadline) <= 0:
+                    raise TransportError("deadline_exceeded")
                 partial = reply.partial
                 rejected = {row.event_id: row for row in partial.rejected}
                 if (

@@ -349,3 +349,59 @@ def test_retry_after_http_date() -> None:
     delay = retry_after(formatdate(time.time() + 20, usegmt=True))
     assert 18 < delay <= 20
     assert retry_after("bad") == retry_after("-1") == 0
+
+
+@pytest.mark.parametrize("phase", ["headers", "body"])
+def test_slow_drip_response_obeys_total_deadline(phase: str) -> None:
+    payload = pb.ExportFindingsResponse(
+        partial_success=pb.PartialSuccess(error_message="hello world")
+    ).SerializeToString()
+
+    class Slow(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            try:
+                if phase == "headers":
+                    self.wfile.write(
+                        b"HTTP/1.1 200 OK\r\nContent-Type: application/x-protobuf\r\n"
+                    )
+                    data = b"Content-Length: 0\r\n\r\n"
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/x-protobuf")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    data = payload
+                for byte in data:
+                    self.wfile.write(bytes([byte]))
+                    self.wfile.flush()
+                    time.sleep(0.02)
+            except OSError:
+                pass
+
+        def log_message(self, *_args) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+    worker = threading.Thread(
+        target=lambda: server.serve_forever(poll_interval=0.01), daemon=True
+    )
+    worker.start()
+    request = vector("finding-minimal")
+    client = transport(
+        f"http://127.0.0.1:{server.server_port}",
+        request.context,
+        timeout=0.05,
+        max_elapsed=0.05,
+        max_attempts=1,
+    )
+    try:
+        start = time.monotonic()
+        result = client.export_findings(request.findings, start + 0.05)
+        assert result.failed
+        assert time.monotonic() - start < 0.15
+    finally:
+        client.close()
+        server.shutdown()
+        server.server_close()
+        worker.join(1)
