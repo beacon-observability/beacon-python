@@ -326,7 +326,7 @@ For gRPC:
 ```bash
 export OTEL_LOGS_EXPORTER=none
 export BEACON_SECURITY_EXPORTER_MODE=grpc
-export BEACON_SECURITY_EXPORTER_ENDPOINT=https://security.example.com:443
+export BEACON_SECURITY_EXPORTER_ENDPOINT=https://example.com:443
 export BEACON_SECURITY_EXPORTER_HEADERS='authorization=Bearer%20TOKEN'
 ```
 
