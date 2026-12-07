@@ -1,0 +1,1 @@
+Receiving this part twice before part 1 is idempotent; assemble each dependency once.

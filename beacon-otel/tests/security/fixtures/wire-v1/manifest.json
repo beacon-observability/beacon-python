@@ -1,0 +1,86 @@
+{
+  "wire_profile": "beacon-security-proto-v1",
+  "proto_revision": "6135e24ed8a9926a58212a5ad41fd0056d5e610c",
+  "vectors": [
+    {
+      "name": "finding-minimal",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true
+    },
+    {
+      "name": "finding-full",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true
+    },
+    {
+      "name": "finding-sampled-out",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true
+    },
+    {
+      "name": "finding-truncated",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true
+    },
+    {
+      "name": "finding-unicode",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true
+    },
+    {
+      "name": "finding-multiple",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true
+    },
+    {
+      "name": "finding-no-evidence",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true
+    },
+    {
+      "name": "finding-invalid-id",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": false
+    },
+    {
+      "name": "finding-invalid-time",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": false
+    },
+    {
+      "name": "sbom-single",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-empty",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-multipart-0",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-multipart-1",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-missing-part",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-duplicate-part",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-older-collection",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    }
+  ]
+}

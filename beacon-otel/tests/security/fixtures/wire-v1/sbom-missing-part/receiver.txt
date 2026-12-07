@@ -1,0 +1,1 @@
+After sbom-single, receipt of only this part leaves the previous inventory intact.

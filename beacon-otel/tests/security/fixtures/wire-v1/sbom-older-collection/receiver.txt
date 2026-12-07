@@ -1,0 +1,1 @@
+After sbom-empty, this older complete collection must not replace the empty inventory.
