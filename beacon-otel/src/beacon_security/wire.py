@@ -138,6 +138,8 @@ def snapshot(event: Mapping[str, Any]) -> sbom.SbomSnapshot:
 
 
 def _attribute(value: Any) -> common.AttributeValue:
+    if value is None:
+        return common.AttributeValue()
     if isinstance(value, bool):
         return common.AttributeValue(bool_value=value)
     if isinstance(value, str):

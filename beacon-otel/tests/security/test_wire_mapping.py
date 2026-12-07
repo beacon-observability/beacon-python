@@ -156,3 +156,25 @@ def test_sdk_resource_keeps_identity_and_attribute_types(monkeypatch) -> None:
         assert context.scope.name == "io.beacon.security"
     finally:
         provider.shutdown()
+
+
+def test_sdk_resource_preserves_empty_attribute_array_positions(
+    monkeypatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from opentelemetry import trace
+    from opentelemetry.sdk.resources import Resource
+
+    resource = Resource({"service.name": "orders", "mixed": (None, 1)})
+    monkeypatch.setattr(
+        trace,
+        "get_tracer_provider",
+        lambda: SimpleNamespace(resource=resource),
+    )
+    context = wire.export_context({})
+    attributes = {item.key: item.value for item in context.resource.attributes}
+    values = attributes["mixed"].array_value.values
+    assert len(values) == 2
+    assert values[0].WhichOneof("value") is None
+    assert values[1].int_value == 1
