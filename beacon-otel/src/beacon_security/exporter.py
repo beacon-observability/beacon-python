@@ -194,11 +194,10 @@ class Exporter:
 
         self._flush_requested = threading.Event()
         self._active_lock = threading.Lock()
-        self._active_entries: dict[str, list[_Entry]] = {
-            "security": [],
-            "sbom": [],
+        self._active_entries: dict[str, dict[int, _Entry]] = {
+            "security": {},
+            "sbom": {},
         }
-        self._shutdown_counted: set[int] = set()
         try:
             self._transport = transport or create_transport(
                 wire.export_context(self.identity),
@@ -459,13 +458,13 @@ class Exporter:
             self._running = False
             self._transport.close()
             with self._active_lock:
-                for channel, entries in self._active_entries.items():
-                    for entry in entries:
-                        if id(entry) not in self._shutdown_counted:
-                            self._shutdown_counted.add(id(entry))
-                            self._loss(
-                                channel + ".shutdown_pending", entry.event
-                            )
+                pending = [
+                    (channel, entry)
+                    for channel, entries in self._active_entries.items()
+                    for entry in entries.values()
+                ]
+            for channel, entry in pending:
+                self._finish_entry(entry, channel, "shutdown_pending")
             self._discard_pending(self._security_queue, "security")
             self._discard_pending(self._sbom_queue, "sbom")
             self.ledger.shutdown_delivery_uncertain("shutdown_close_timeout")
@@ -521,7 +520,7 @@ class Exporter:
                 self._send_batch(pending, channel)
             finally:
                 with self._active_lock:
-                    self._active_entries[channel] = []
+                    self._active_entries[channel].clear()
                 for _ in pending:
                     channel_queue.task_done()
                 pending.clear()
@@ -543,6 +542,9 @@ class Exporter:
             except queue.Empty:
                 continue
             held = False
+            active_entry = entry
+            with self._active_lock:
+                self._active_entries[channel][id(entry)] = entry
             try:
                 now_second = int(time.monotonic())
                 if now_second != second:
@@ -574,14 +576,14 @@ class Exporter:
                     self._count(
                         f"security.priority_{entry.priority}.budget_exceeded"
                     )
-                    self._loss("security.budget_exceeded", entry.event)
+                    self._finish_entry(entry, channel, "budget_exceeded")
                     continue
                 if channel != "security" and (
                     events >= events_limit
                     or bytes_used + record_bytes > bytes_limit
                 ):
                     if channel != "sbom" or record_bytes > bytes_limit:
-                        self._loss(channel + ".budget_exceeded", entry.event)
+                        self._finish_entry(entry, channel, "budget_exceeded")
                         continue
                     self._count("sbom.budget_deferred")
                     while int(time.monotonic()) == second:
@@ -589,7 +591,9 @@ class Exporter:
                             self._close_deadline is not None
                             and time.monotonic() >= self._close_deadline
                         ):
-                            self._loss("sbom.shutdown_pending", entry.event)
+                            self._finish_entry(
+                                entry, channel, "shutdown_pending"
+                            )
                             return
                         time.sleep(0.025)
                     second, events, bytes_used = int(time.monotonic()), 0, 0
@@ -608,20 +612,30 @@ class Exporter:
                     if truncated
                     else entry
                 )
+                with self._active_lock:
+                    if (
+                        self._active_entries[channel].pop(id(entry), None)
+                        is None
+                    ):
+                        continue
+                    self._active_entries[channel][id(export_entry)] = (
+                        export_entry
+                    )
+                active_entry = export_entry
                 self._write_local(export_entry, encoded, channel)
+                with self._active_lock:
+                    if id(export_entry) not in self._active_entries[channel]:
+                        continue
                 if not pending:
                     due = time.monotonic() + interval
                 pending.append(export_entry)
                 pending_bytes += record_bytes
-                with self._active_lock:
-                    self._active_entries[channel] = list(pending)
                 held = True
                 if channel == "sbom":
                     send_pending()
                 self._count(channel + ".processed")
             except BaseException as error:
-                self._count(channel + ".failed")
-                self._record_delivery_failure(entry.event)
+                self._finish_entry(active_entry, channel, "failed")
                 self._diagnostic(error)
             finally:
                 if not held:
@@ -634,11 +648,12 @@ class Exporter:
         from .runtime import suppress
 
         if self._transport.status == "disabled":
-            self._count(channel + ".remote_disabled", len(entries))
+            for entry in entries:
+                self._finish_entry(entry, channel, "remote_disabled")
             return
         if self._transport.status == "configuration_error":
             for entry in entries:
-                self._loss(channel + ".configuration_error", entry.event)
+                self._finish_entry(entry, channel, "configuration_error")
             return
         deadline = (
             time.monotonic()
@@ -657,7 +672,7 @@ class Exporter:
                 )
                 mapped.append((entry, message))
             except Exception as error:
-                self._loss(channel + ".invalid_wire_event", entry.event)
+                self._finish_entry(entry, channel, "invalid_wire_event")
                 self._diagnostic(error)
         if not mapped:
             return
@@ -673,24 +688,30 @@ class Exporter:
                     )
             self._count(channel + ".transport_attempts", result.attempts)
             for entry, message in mapped:
-                with self._active_lock:
-                    expired = id(entry) in self._shutdown_counted
-                if expired:
-                    continue
-                if message.event_id in result.failed:
-                    self._loss(
-                        channel + "." + result.failed[message.event_id],
-                        entry.event,
-                    )
-                elif result.disabled:
-                    self._count(channel + ".remote_disabled")
-                else:
-                    self._last_transport_success = time.time()
-                    self._count(channel + ".exported")
+                outcome = result.failed.get(message.event_id)
+                self._finish_entry(
+                    entry,
+                    channel,
+                    outcome
+                    or ("remote_disabled" if result.disabled else "exported"),
+                )
         except Exception as error:
             for entry, _ in mapped:
-                self._loss(channel + ".transport_failed", entry.event)
+                self._finish_entry(entry, channel, "transport_failed")
             self._diagnostic(error)
+
+    def _finish_entry(self, entry: _Entry, channel: str, outcome: str) -> None:
+        # Removing the active record claims its terminal outcome atomically.
+        # Shutdown, mapping failures and transport completion all use this gate.
+        with self._active_lock:
+            if self._active_entries[channel].pop(id(entry), None) is None:
+                return
+        if outcome in {"remote_disabled", "exported"}:
+            self._count(channel + "." + outcome)
+            if outcome == "exported":
+                self._last_transport_success = time.time()
+        else:
+            self._loss(channel + "." + outcome, entry.event)
 
     def _write_local(
         self, entry: _Entry, encoded: bytes, channel: str

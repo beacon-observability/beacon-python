@@ -48,9 +48,11 @@ def test_runtime_exports_both_signals_with_logs_disabled(
     monkeypatch.setattr(
         logs, "get_logger_provider", lambda: pytest.fail("flushed Logs")
     )
-    with http_receiver() if mode == "http" else grpc_receiver() as (
-        endpoint,
-        received,
+    with (
+        http_receiver() if mode == "http" else grpc_receiver() as (
+            endpoint,
+            received,
+        )
     ):
         configure(monkeypatch, endpoint, mode)
         identity = {"instance_id": "process"}
@@ -221,3 +223,52 @@ def test_retry_failure_preserves_diagnostic_file_and_reports_loss(
             )
         finally:
             exporter.close(1)
+
+
+@pytest.mark.parametrize("blocked_local", [False, True])
+def test_shutdown_claims_dequeued_outcome_exactly_once(
+    monkeypatch, tmp_path, blocked_local: bool
+) -> None:
+    from beacon_security.transport import DisabledTransport, ExportResult
+
+    entered, release = threading.Event(), threading.Event()
+
+    class Controlled(DisabledTransport):
+        def export_findings(self, events, deadline):
+            return ExportResult(
+                failed={event.event_id: "test_failure" for event in events}
+            )
+
+    client = Controlled(status="ready")
+    monkeypatch.setenv("BEACON_SECURITY_EXPORTER_BATCH_MAX_EVENTS", "1")
+    exporter = Exporter(
+        {"instance_id": "process"}, "test", tmp_path, transport=client
+    )
+    if blocked_local:
+
+        def write(*_args):
+            entered.set()
+            release.wait(2)
+
+        monkeypatch.setattr(exporter, "_write_local", write)
+    else:
+        loss = exporter._loss
+
+        def after_loss(reason, event=None):
+            loss(reason, event)
+            if reason == "security.test_failure":
+                entered.set()
+                release.wait(2)
+
+        monkeypatch.setattr(exporter, "_loss", after_loss)
+    try:
+        assert exporter.emit(finding())
+        assert entered.wait(1)
+        start = time.monotonic()
+        exporter.close(0.02)
+        assert time.monotonic() - start < 0.2
+        assert exporter.delivery()["security_dropped"] == 1
+    finally:
+        release.set()
+        exporter.close(1)
+    assert exporter.delivery()["security_dropped"] == 1
