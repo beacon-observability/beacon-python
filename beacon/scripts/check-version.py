@@ -465,13 +465,17 @@ def check_wheel(path: Path, version: str, baseline: tuple[str, str]) -> None:
                     == digest,
                     f"Wheel Security proto differs from pinned contract: {packaged}",
                 )
-        require(
-            any(
-                re.fullmatch(r"protobuf\s*<7,>=6\.33\.6", item)
-                for item in requirements
-            ),
-            "Wheel must declare the Security protobuf runtime dependency",
-        )
+        for package, constraint in (
+            ("protobuf", r"<7,>=6\.33\.6"),
+            ("grpcio", r"<2,>=1\.78\.0"),
+        ):
+            require(
+                any(
+                    re.fullmatch(package + r"\s*" + constraint, item)
+                    for item in requirements
+                ),
+                f"Wheel must declare the Security {package} runtime dependency",
+            )
         require(
             "beacon_security/cli.py" not in wheel_files,
             "Wheel must not publish the migration-only Security CLI",

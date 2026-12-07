@@ -28,12 +28,11 @@ When deliberately updating the pin or generator, review the regenerated output
 and update the digests in the migration lock.
 
 Wheel builds and protobuf message serialization do not require `protoc` or
-`grpcio-tools`. Generated gRPC stubs require `grpcio>=1.78.0`, currently installed
-by the existing OTLP dependencies. A dedicated Security gRPC dependency policy
-will be established with the gRPC transport implementation.
+`grpcio-tools`. Generated gRPC stubs require `grpcio>=1.78.0`, declared explicitly
+as a core dependency alongside `protobuf`.
 
-This adds the generated wire contract only. Runtime event mapping, transports,
-and SBOM publication remain subsequent phases of issue #87. The existing
-`exportProfile` and JSON schema digests still describe the current runtime log
-binding and local diagnostics; `wireProfile` identifies the new generated
+Runtime event mapping, HTTP/gRPC transports and multipart SBOM publication use
+these generated bindings. The existing
+`exportProfile` and JSON schema digests still describe the retained local diagnostic
+binding; `wireProfile` identifies the new generated
 contract independently.

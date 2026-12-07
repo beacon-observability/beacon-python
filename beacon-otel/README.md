@@ -1,10 +1,9 @@
 # Beacon Python
 
-Beacon Python 1.4.0 sends compact v2 Security JSON directly in the OTel Logs
-Body. Event time and occurrence identity move to native log metadata; the 1.3.0
-SIEM envelope is no longer produced. Read the [release notes](../beacon/releases/1.4.0.md)
-before updating consumers. Individual instrumentation extras and `[all]` remain
-available.
+Beacon Security exports findings and runtime SBOM using the Beacon-owned
+protobuf v1 protocol over HTTP or gRPC. Configure `BEACON_SECURITY_EXPORTER_*`
+independently of application logs. Existing OTLP Logs consumers must adopt the
+new Security receiver contract before enabling this exporter.
 
 `beacon-otel` is the main Beacon Python installation package. Install the base
 package in the application's Python environment:
@@ -84,9 +83,9 @@ export BEACON_SECURITY_ENABLED=true
 export BEACON_SECURITY_PYTHON_INCLUDE=orders
 export OTEL_SERVICE_NAME=orders
 export OTEL_RESOURCE_ATTRIBUTES=service.namespace=shop
-export OTEL_LOGS_EXPORTER=otlp
-export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
-export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317
+export OTEL_LOGS_EXPORTER=none
+export BEACON_SECURITY_EXPORTER_MODE=http
+export BEACON_SECURITY_EXPORTER_ENDPOINT=http://127.0.0.1:8080
 
 beacon uvicorn orders.asgi:application --host 0.0.0.0 --port 8000
 ```
@@ -116,8 +115,8 @@ expression reports `generator_iadd_propagation`; marked inputs to custom
 `__iadd__` implementations report `unmodeled_iadd`.
 
 Runtime SBOM collection is enabled by default only after Security itself is
-enabled. Findings and dependency inventories use the existing OpenTelemetry Logs
-pipeline. Local files are off by default:
+enabled. Findings and dependency inventories use the independent Security
+exporter described below. Remote export and local files are off by default:
 
 | Environment variable | Default | Purpose |
 | --- | --- | --- |
@@ -131,7 +130,7 @@ pipeline. Local files are off by default:
 | `BEACON_SECURITY_OUTPUT` | `./beacon-security-output/<instance-id>` | Diagnostic snapshot directory. |
 | `BEACON_SECURITY_EVIDENCE_FILE` | unset | Optional diagnostic JSONL file. |
 
-For local inspection without an OTLP backend, additionally set
+For local inspection, set `BEACON_SECURITY_EXPORTER_MODE=none`,
 `BEACON_SECURITY_LOCAL_OUTPUT_ENABLED=true`, choose the output paths, and set
 `OTEL_LOGS_EXPORTER=none`. Local files are diagnostic evidence, not durable or
 cluster-wide delivery.
@@ -148,8 +147,9 @@ gunicorn -c python:beacon_security.gunicorn orders.wsgi:application
 
 For Kubernetes, bake the `beacon-otel` release into the application
 image and use the checked-in [Deployment example](examples/kubernetes/deployment.yaml).
-The example needs only the normal application command, environment variables,
-and an OTLP Collector endpoint; it deliberately leaves local output disabled.
+The example uses the normal application command and environment variables;
+it leaves local output disabled. The Security endpoint must implement the
+Beacon Security protocol; an ordinary OTLP Logs endpoint cannot receive it.
 
 The language-neutral event, identity, configuration, fingerprint, and runtime
 SBOM contract is maintained in
@@ -159,15 +159,18 @@ This wheel carries an immutable contract revision in
 
 ### Security telemetry
 
-The OTel Logs Body contains one compact v2 JSON object. Event time is carried
-only by native `time_unix_nano`; the finding occurrence ID is carried only by
-LogRecord `attributes.event_id`. All other v2 fields retain their existing paths. Output contains
-only two INFO events:
+Only two event families are exported. They share the protobuf definitions,
+resource and producer context across HTTP and gRPC:
 
-| `source` | `event_name` | Trigger |
+| Protobuf event | Trigger | Transport operation |
 | --- | --- | --- |
-| `beacon_security` | `beacon.security.finding` | One matched finding per request and fingerprint. |
-| `beacon_security_sbom` | `beacon.security.sbom.inventory` | First valid collection, a dependency change (including an empty list), a timed resend, or recovery after local admission fails. |
+| `Finding` | One matched finding per request and fingerprint. | `ExportFindings` / `POST /v1/security/findings` |
+| `SbomSnapshot` | First valid collection, a dependency change, a timed resend, or recovery after local admission fails. | `PublishSbom` / `POST /v1/security/sbom/snapshots` |
+
+Each request carries the SDK Resource, an `io.beacon.security` scope and
+producer language/build information. `OTEL_SERVICE_NAME`,
+`OTEL_RESOURCE_ATTRIBUTES` and the configured SDK Resource continue to supply
+identity. There is no additional Security service-name setting.
 
 The inventory worker starts asynchronously and waits 300 seconds after each
 collection by default (`BEACON_SECURITY_SBOM_REFRESH_SECONDS`). An unchanged list
@@ -177,30 +180,39 @@ A failed or incomplete collection emits nothing, leaving the last successful lis
 intact. If a part fails local admission, the next valid collection retries the
 complete current list. Consumers assessing freshness should allow for the resend
 interval and normal collection delay.
-Each embedded payload contains `instance_id`, `observed_at`, process `started_at`,
-`uptime_ms`, and the complete current `dependencies` list. Each loaded library
-is identified by `name`, `version`, and an MD5 identity key over the compact
-JSON array `[name,version]`; the key is not a content digest. Large inventories
-use `part_index` and `part_count` only when split. Consumers should replace the
-previous list only after all parts for one `instance_id + observed_at` arrive.
+Each snapshot part carries `instance_id`, `collection_id`, `event_id`,
+`time_unix_nano`, optional process start/uptime, dependencies and `snapshot_hash`.
+All parts share the collection metadata and SHA-256 of the full canonical
+Component list. Canonicalization maps the metadata key to `identity_hash`,
+includes name/version (including an unknown empty version), includes present
+identity/artifact hashes, sorts object keys and then objects by their compact
+JSON, and hashes UTF-8 JSON with no whitespace and unescaped Unicode. Metadata
+identity hashes are never labelled artifact digests. Single-part snapshots omit
+both part fields; multipart snapshots retain each dependency exactly once.
+Receivers replace inventory only after all parts arrive, ignore duplicate parts,
+and prevent late older collections from replacing newer complete inventories.
+A complete empty snapshot clears the previous inventory.
 
-Findings retain a stable `finding_id` (fingerprint v1), a per-request
-`occurrence_id`, rule, sink, attack-evidence status and reason, request and Trace
-correlation, and sampled propagation evidence. The normal full-evidence sample
-interval is 300 seconds (`BEACON_SECURITY_FINDINGS_SAMPLE_SECONDS`). An
-unsampled occurrence still reports the finding with `evidence_sampled=false`
-and `evidence_sample_reason=interval`; this is not a real truncation. Only
-actual capacity or serialization loss sets `truncated=true`.
+Findings retain fingerprint v1 in `finding_id`. `event_id` identifies the
+occurrence, remains unchanged across retries, and is independent of the stable
+fingerprint. Observation times retain nanosecond precision and are never replaced
+by queue/retry time. Request, sink, trace, component and structural evidence are
+typed protobuf fields. `span_id` identifies the span active at detection. No raw
+request values, SQL or scripts are added to the wire payload.
 
-The embedded payload omits service/runtime/code fields already in the OTel
-Resource, empty optional fields, fixed placeholders, `evidence_id`, and online
-`occurrences_total`. Resolved `component` data directly carries
-`name`/`version`/`hash`; unresolved components are omitted. The backend can
-deduplicate by `instance_id + occurrence_id` and group by `finding_id`.
-Security does not send separate health, summary, collection-failure, dropped,
-or truncated-record diagnostic events. Queues and rate budgets are bounded;
-failed or oversized events can be dropped. Stronger attack evidence retains a
-20% security-channel budget reserve. OTel API emission is not a backend ACK.
+The normal full-evidence sample interval is 300 seconds
+(`BEACON_SECURITY_FINDINGS_SAMPLE_SECONDS`). An unsampled occurrence has
+`coverage.evidence_sampled=false` and `coverage.evidence_sample_reason=interval`
+with omitted evidence. This is distinct from actual truncation, which sets
+`coverage.truncated` and a reason. Missing evidence does not imply safety.
+The implemented rules remain `sql_injection`, `command_execution`,
+`command_injection`, `ssrf`, `http_request_input` and `path_traversal`.
+
+Security sends no separate health, summary, collection-failure or loss events.
+Findings and SBOM use independent bounded queues and network connections;
+stronger attack evidence keeps its 20% finding-budget reserve. Transport retries
+run on the existing workers with bounded attempts and elapsed time. Receiver
+acceptance acknowledges processing, not backend storage/query completion.
 Full representative evidence and cumulative finding counters remain in memory
 only when local diagnostic output is enabled. Local `control.json` exception
 scopes match the stable `finding_id`, so a process restart does not invalidate
@@ -261,7 +273,7 @@ status. These counters do not represent confirmed attacks or exploit successes.
 
 ### Exporting findings without attack evidence
 
-Findings with `attack_evidence.status=no_evidence` are excluded from OpenTelemetry Logs and
+Findings with `attack_evidence.status=no_evidence` are excluded from remote export and
 the evidence JSONL stream by default. Set `BEACON_SECURITY_EXPORT_NO_EVIDENCE_ENABLED=true`
 to include them. `unknown` and `suspected` remain eligible for export, and SBOM inventories
 are unaffected. Filtering happens before queue admission and is not counted as export loss.
@@ -270,39 +282,98 @@ finding snapshots and span summaries can retain observations excluded from event
 This changes the previous default, which exported all three statuses. `no_evidence` remains
 a classification, not a safety verdict.
 
-### Security log export
+### Independent Security exporter
 
-Security exports follow the pinned [log binding](https://github.com/beacon-observability/beacon-spec/blob/e6cc821991b8e7ae5ac73937fe36dee3a197f868/spec/log-record-binding.md).
-Body is compact, single-line UTF-8 JSON validated by
-[`log-body-v1.schema.json`](src/beacon_security/log-body-v1.schema.json).
-There is no SIEM envelope or `message` wrapper. `schema_version` stays 2;
-fingerprint version 1 is unchanged. Body omits only `observed_at` and
-`occurrence_id` from the logical v2 event. `source`, `event_name`, evidence,
-request details, dependencies and existing correlation fields retain their paths.
+The pinned [wire protocol](https://github.com/beacon-observability/beacon-spec/blob/6135e24ed8a9926a58212a5ad41fd0056d5e610c/spec/security/wire-protocol.md)
+uses the same protobuf request/response messages over both transports. HTTP uses
+`application/x-protobuf` for `Content-Type` and `Accept`; gRPC exposes
+`beacon.security.v1.SecurityExportService`. Both support gzip, authentication
+headers, request timeouts, custom CAs and mutual TLS.
 
-Native event time is derived exactly from `observed_at`, retaining up to nine
-fractional digits. Invalid, unset or signed-int64-overflowing times fail export
-explicitly instead of using flush time. Findings move their occurrence ID to
-LogRecord `event_id`; inventory uses the unchanged deterministic SHA-256 ID per
-collection and part. `source` and `event.name` remain LogRecord attributes.
-Finding and inventory logs include `language_version` from
-`platform.python_version()`, for example `3.12.3`. Diagnostic evidence JSONL
-retains the same attribute.
-Resource, scope, INFO severity, transport and trace/span associations are unchanged.
-`span_id` identifies the span active at detection; missing context is omitted.
+| Canonical key (`beacon.security.` prefix) | Environment variable (`BEACON_SECURITY_` prefix) | Default |
+| --- | --- | --- |
+| `exporter.mode` | `EXPORTER_MODE` | `none` (`none`, `http`, `grpc`) |
+| `exporter.endpoint` | `EXPORTER_ENDPOINT` | unset |
+| `exporter.headers` | `EXPORTER_HEADERS` | unset |
+| `exporter.compression` | `EXPORTER_COMPRESSION` | `gzip` (`gzip`, `none`) |
+| `exporter.timeout_ms` | `EXPORTER_TIMEOUT_MS` | `10000` |
+| `exporter.tls.ca_file` | `EXPORTER_TLS_CA_FILE` | unset |
+| `exporter.tls.cert_file` | `EXPORTER_TLS_CERT_FILE` | unset |
+| `exporter.tls.key_file` | `EXPORTER_TLS_KEY_FILE` | unset |
+| `exporter.retry.max_attempts` | `EXPORTER_RETRY_MAX_ATTEMPTS` | `5` (initial attempt included) |
+| `exporter.retry.initial_backoff_ms` | `EXPORTER_RETRY_INITIAL_BACKOFF_MS` | `200` |
+| `exporter.retry.max_backoff_ms` | `EXPORTER_RETRY_MAX_BACKOFF_MS` | `10000` |
+| `exporter.retry.max_elapsed_ms` | `EXPORTER_RETRY_MAX_ELAPSED_MS` | `30000` (Python elapsed retry bound) |
+| `exporter.batch.max_events` | `EXPORTER_BATCH_MAX_EVENTS` | `1000` |
+| `exporter.batch.max_bytes` | `EXPORTER_BATCH_MAX_BYTES` | `1048576` (uncompressed request) |
+| `exporter.batch.flush_interval_ms` | `EXPORTER_BATCH_FLUSH_INTERVAL_MS` | `5000` |
+| `exporter.sbom.max_bytes` | `EXPORTER_SBOM_MAX_BYTES` | `4194304` (Python SBOM request bound) |
+| `findings.exporter.enabled` | `FINDINGS_EXPORTER_ENABLED` | `true` |
+| `findings.exporter.endpoint` | `FINDINGS_EXPORTER_ENDPOINT` | unset |
+| `sbom.exporter.enabled` | `SBOM_EXPORTER_ENABLED` | `true` |
+| `sbom.exporter.endpoint` | `SBOM_EXPORTER_ENDPOINT` | unset |
 
-Record Body limits and multipart planning measure final compact UTF-8 Body bytes.
-Export rate budgets also reserve native metadata and attribute bytes; Resource
-and request batching remain with the OTLP exporter. Inventory splitting retains
-each dependency exactly once. Existing evidence
-sampling and declared byte-limit reduction apply before serialization; events
-that still do not fit fail explicitly (`security.failed` or `sbom.failed`).
-Diagnostic evidence JSONL stores `time_unix_nano` as a decimal string, the exact
-Body string in `body`, and LogRecord `attributes` outside Body, followed by one LF.
-This diagnostic wrapper is never transmitted as the OTLP Body.
+Configure a base URL including `http://` or `https://` for either transport.
+HTTP appends the two paths listed above to the base path. A signal-specific
+HTTP endpoint is a complete URL including its path; a gRPC endpoint has no path.
+An unset endpoint disables remote delivery for that signal. `mode=none` disables
+both signals. The exporter never falls back to `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`
+or `OTEL_LOGS_EXPORTER`, and never installs or flushes an OTel logger provider.
+Changing exporter configuration requires restarting the runtime.
 
-Receivers must read time and occurrence identity from native metadata and parse
-Body once for all other fields. Inventory assembly uses Body `instance_id`,
-native event time, and Body `part_index`/`part_count`. Historical SIEM-wrapped
-records require their original decoder. Producer and receiver adoption must be
-coordinated; production backend compatibility is not established by local tests.
+For gRPC:
+
+```bash
+export OTEL_LOGS_EXPORTER=none
+export BEACON_SECURITY_EXPORTER_MODE=grpc
+export BEACON_SECURITY_EXPORTER_ENDPOINT=https://security.example.com:443
+export BEACON_SECURITY_EXPORTER_HEADERS='authorization=Bearer%20TOKEN'
+```
+
+Headers are comma-separated `key=value` pairs with percent-encoded values.
+Bearer credentials travel in `authorization` metadata/headers. URLs containing
+credentials are rejected, and local diagnostics never print headers or full
+payloads. Set both client certificate and key for mutual TLS; otherwise the
+platform trust store (or configured CA file) verifies the server. `protobuf` and
+`grpcio` are explicit core dependencies; `grpcio-tools` is development-only.
+
+Findings batch until an event/byte limit, flush interval or explicit flush.
+Oversized requests split before sending; HTTP 413 and gRPC
+`RESOURCE_EXHAUSTED` also cause bounded finding-batch splitting. An individual
+event that still cannot fit is dropped and counted. SBOM is partitioned before
+publication and sent immediately, with the existing evidence/rate budgets also
+constraining part size.
+
+Successful responses may carry per-event rejections. Only events explicitly
+marked `retryable=true` are retried; accepted events and nonretryable rejections
+are not resent. HTTP 429/503, connection failures, and gRPC `UNAVAILABLE`,
+`RESOURCE_EXHAUSTED` and `DEADLINE_EXCEEDED` are retryable. Backoff is exponential
+with jitter and respects HTTP `Retry-After` (seconds or date) and protobuf
+`retry_after_ms`. Attempts, elapsed time and shutdown deadlines bound delivery;
+there is no durable replay. Shutdown drains until its deadline, cancels transport
+work and counts the remaining loss. `delivery()` reports transport readiness,
+success timestamps, request attempts and per-channel failure/loss counters.
+
+### Local diagnostic format and conformance
+
+Local evidence JSONL keeps its existing compact v2 JSON Body and diagnostic
+wrapper: decimal-string `time_unix_nano`, the exact JSON `body`, legacy
+`attributes`, then one LF. Process snapshots and optional CycloneDX files retain
+their existing formats. Wire-only SBOM IDs and hashes are not added to diagnostic
+JSON. Local diagnostic output is independent of the remote exporter and survives
+remote failures; it is not a durable delivery queue.
+
+Generation/provenance instructions are in [`beacon/proto`](../beacon/proto/README.md).
+The committed [wire vectors](tests/security/fixtures/wire-v1/manifest.json)
+cover minimal/full/sampled/truncated/Unicode findings, invalid IDs/times, and
+single/empty/multipart/missing/duplicate/older SBOM collections. Tests check
+exact deterministic bytes, both local HTTP and gRPC servers, partial success,
+retry limits, TLS/mTLS, independent signals and bounded shutdown. A test-only
+receiver oracle verifies idempotency and atomic SBOM assembly. These are producer
+conformance tests, not a production receiver/storage implementation.
+
+CI runs codec, HTTP, gRPC and `OTEL_LOGS_EXPORTER=none` checks on Python 3.10–3.14.
+Modeled-flow runtime integration remains limited to supported CPython 3.11–3.14.
+See the [issue #87 acceptance record](../beacon/security-wire-acceptance.md) for
+reproducible checks and the distinction between configured CI coverage and
+locally executed Python versions.

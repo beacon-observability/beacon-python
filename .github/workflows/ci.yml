@@ -71,6 +71,19 @@ jobs:
           .beacon-test-env/bin/python -m pytest -q beacon-otel/tests/security/test_proto_contract.py
           .beacon-test-env/bin/python -m pytest -q sdk-extension/beacon-profiling/tests
           .beacon-test-env/bin/beacon --version
+      - name: Test Security wire protocol without OTel Logs
+        env:
+          OTEL_LOGS_EXPORTER: none
+        run: |
+          .beacon-test-env/bin/python -m pytest -q \
+            beacon-otel/tests/security/test_proto_contract.py \
+            beacon-otel/tests/security/test_wire_mapping.py \
+            beacon-otel/tests/security/test_wire_vectors.py \
+            beacon-otel/tests/security/test_security_http.py \
+            beacon-otel/tests/security/test_security_grpc.py \
+            beacon-otel/tests/security/test_security_delivery.py \
+            beacon-otel/tests/security/test_security_sbom_wire.py \
+            beacon-otel/tests/security/test_security_tls.py
       - name: Install Beacon Security test dependencies
         if: matrix.python-version != '3.10'
         run: |

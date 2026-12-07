@@ -28,6 +28,10 @@ spec:
           env:
             - name: BEACON_SECURITY_ENABLED
               value: "true"
+            - name: BEACON_SECURITY_EXPORTER_MODE
+              value: http
+            - name: BEACON_SECURITY_EXPORTER_ENDPOINT
+              value: http://beacon-security:8080
             - name: BEACON_SECURITY_PYTHON_INCLUDE
               value: orders
             - name: BEACON_SECURITY_LOCAL_OUTPUT_ENABLED
@@ -37,7 +41,7 @@ spec:
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.namespace=shop,deployment.environment.name=production
             - name: OTEL_LOGS_EXPORTER
-              value: otlp
+              value: none
             - name: OTEL_EXPORTER_OTLP_PROTOCOL
               value: grpc
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
