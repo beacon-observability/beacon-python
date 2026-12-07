@@ -272,3 +272,39 @@ def test_shutdown_claims_dequeued_outcome_exactly_once(
         release.set()
         exporter.close(1)
     assert exporter.delivery()["security_dropped"] == 1
+
+
+def test_shutdown_is_bounded_during_system_dns_and_no_late_send(
+    monkeypatch, tmp_path
+) -> None:
+    import socket
+
+    entered, release = threading.Event(), threading.Event()
+    lookup = socket.getaddrinfo
+
+    def stalled(host, port, *args, **kwargs):
+        if host == "resolver.invalid":
+            entered.set()
+            release.wait(2)
+            host = "127.0.0.1"
+        return lookup(host, port, *args, **kwargs)
+
+    with http_receiver() as (endpoint, received):
+        monkeypatch.setattr(socket, "getaddrinfo", stalled)
+        configure(
+            monkeypatch, endpoint.replace("127.0.0.1", "resolver.invalid")
+        )
+        exporter = Exporter({"instance_id": "process"}, "dns", tmp_path)
+        try:
+            exporter.emit(finding())
+            assert entered.wait(1)
+            start = time.monotonic()
+            exporter.close(0.02)
+            assert time.monotonic() - start < 0.2
+            assert exporter.delivery()["security_dropped"] == 1
+        finally:
+            release.set()
+            exporter._security_worker.join(1)
+            exporter.close(1)
+        assert not exporter._security_worker.is_alive()
+        assert received == []

@@ -350,7 +350,10 @@ are not resent. HTTP 429/503, connection failures, and gRPC `UNAVAILABLE`,
 `RESOURCE_EXHAUSTED` and `DEADLINE_EXCEEDED` are retryable. Backoff is exponential
 with jitter and respects HTTP `Retry-After` (seconds or date) and protobuf
 `retry_after_ms`. Attempts, elapsed time and shutdown deadlines bound delivery;
-there is no durable replay. Shutdown drains until its deadline, cancels transport
+there is no durable replay. System DNS resolution may outlive its network
+budget on the existing daemon worker; a completed late lookup cannot send an
+expired request. Caller shutdown remains bounded and reports pending loss.
+Shutdown drains until its deadline, cancels transport
 work and counts the remaining loss. `delivery()` reports transport readiness,
 success timestamps, request attempts and per-channel failure/loss counters.
 

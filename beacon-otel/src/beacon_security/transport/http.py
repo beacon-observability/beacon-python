@@ -42,6 +42,38 @@ def retry_after(value: str | None) -> float:
             return 0
 
 
+def _send_before_deadline(
+    connection: http.client.HTTPConnection,
+    data: Any,
+    remaining: Callable[[], float],
+) -> None:
+    if remaining() <= 0:
+        connection.close()
+        raise TimeoutError("security_http_deadline")
+    if connection.sock is None:
+        connection.connect()
+    budget = remaining()
+    if budget <= 0:
+        connection.close()
+        raise TimeoutError("security_http_deadline")
+    connection.sock.settimeout(budget)
+    http.client.HTTPConnection.send(connection, data)
+
+
+class _DeadlineHTTPConnection(http.client.HTTPConnection):
+    remaining: Callable[[], float]
+
+    def send(self, data: Any) -> None:
+        _send_before_deadline(self, data, self.remaining)
+
+
+class _DeadlineHTTPSConnection(http.client.HTTPSConnection):
+    remaining: Callable[[], float]
+
+    def send(self, data: Any) -> None:
+        _send_before_deadline(self, data, self.remaining)
+
+
 class _DeadlineReader(io.RawIOBase):
     """Reapply remaining wall time on every raw read, including header lines."""
 
@@ -68,7 +100,9 @@ class _DeadlineReader(io.RawIOBase):
         return self._raw.readinto(buffer)
 
     def close(self) -> None:
-        self._raw.close()
+        raw = getattr(self, "_raw", None)
+        if raw is not None:
+            raw.close()
         super().close()
 
 
@@ -89,7 +123,7 @@ class _DeadlineResponse(http.client.HTTPResponse):
 
 class HttpProtobufTransport(RetryingTransport):
     mode: str = "http"
-    _connections: dict[str, http.client.HTTPConnection]
+    _connections: dict[str, _DeadlineHTTPConnection | _DeadlineHTTPSConnection]
 
     _urls: dict[str, SplitResult]
     _sockets: dict[str, socket.socket]
@@ -123,16 +157,16 @@ class HttpProtobufTransport(RetryingTransport):
 
     def _connection(
         self, signal: str, timeout: float
-    ) -> http.client.HTTPConnection:
+    ) -> _DeadlineHTTPConnection | _DeadlineHTTPSConnection:
         connection = self._connections.get(signal)
         if connection is None:
             url = self._urls[signal]
             if url.scheme == "https":
-                connection = http.client.HTTPSConnection(
+                connection = _DeadlineHTTPSConnection(
                     url.hostname, url.port, timeout=timeout, context=self._tls
                 )
             else:
-                connection = http.client.HTTPConnection(
+                connection = _DeadlineHTTPConnection(
                     url.hostname, url.port, timeout=timeout
                 )
             self._connections[signal] = connection
@@ -162,14 +196,18 @@ class HttpProtobufTransport(RetryingTransport):
         headers["Content-Length"] = str(len(data))
 
         def remaining() -> float:
-            return self._remaining(deadline)
+            return 0.0 if self._stop.is_set() else self._remaining(deadline)
 
-        def response(sock: socket.socket, **kwargs: Any) -> _DeadlineResponse:
-            self._sockets[signal] = sock
-            return _DeadlineResponse(sock, remaining=remaining, **kwargs)
+        owner = self
+
+        class Response(_DeadlineResponse):
+            def __init__(self, sock: socket.socket, **kwargs: Any) -> None:
+                owner._sockets[signal] = sock
+                super().__init__(sock, remaining=remaining, **kwargs)
 
         connection = self._connection(signal, timeout)
-        connection.response_class = response
+        connection.remaining = remaining
+        connection.response_class = Response
         try:
             connection.request(
                 "POST",
