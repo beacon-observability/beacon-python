@@ -20,11 +20,10 @@ Fingerprint v1 and detection rules are unchanged.
 
 ## Executed validation
 
-- Python 3.14: 406 Beacon package/Security tests and 11 subtests pass with Logs disabled.
-- Python 3.11, 3.12 and 3.13: 100 protocol acceptance tests per version pass against the installed wheel, without `grpcio-tools`.
-- Python 3.10: installed-wheel protocol matrix run in progress.
+- Python 3.14: 416 Beacon package/Security tests and 11 subtests pass with Logs disabled.
+- Python 3.10, 3.11, 3.12, 3.13 and 3.14: 110 protocol acceptance tests per version pass against the final installed wheel, without `grpcio-tools`.
 - Beacon Ruff lint and format checks, offline `uv lock --check`, exact offline proto regeneration and wheel provenance checks pass.
-- Global upstream pre-commit Ruff has pre-existing findings in unrelated files; those auto-fixes were restored in Phase 1. This feature's changed Python files are checked separately.
+- Global upstream pre-commit Ruff has pre-existing findings in unrelated files; those auto-fixes were restored in Phase 1. This feature's changed Python files pass the upstream Ruff configuration as well.
 
 Reproduce in an environment containing the package plus pytest/jsonschema:
 
@@ -51,16 +50,34 @@ regenerator and CI drift checks. Its Python vector check and existing
 
 Publication to the configured personal fork was blocked by automatic approval
 review because that separate external destination was not explicitly authorized.
-No push/PR was created and no workaround was attempted. Publishing this prepared
-contribution remains pending explicit user authorization; the Python producer
-can already consume these exact files locally.
+No push/PR was created and no workaround was attempted. The user subsequently explicitly chose to keep this contribution local and not
+publish it yet. No external publication remains authorized. The Python producer
+consumes these exact files locally; upstream adoption is not claimed.
 
-## Standards review
+## Standards
 
-Pending the final independent review and any resulting fixes.
+No hard documented-standard violations or actionable baseline smells remain.
+The initial review found HTTP deadline and shutdown ownership correctness issues.
+Absolute header/body deadlines, late-request guards and atomic terminal outcome
+claims now address them. The reviewer independently reran the four original
+focused regression cases successfully.
 
-## Spec review
+## Spec
 
-Pending the final independent review and any resulting fixes. Shared-vector
-upstream publication and remote CI execution are tracked separately from local
-implementation/test completion.
+The initial review found four issues: total HTTP response deadlines, SDK empty
+array values, remote SBOM limits affecting local output, and missing/duplicate
+shutdown loss. Each was fixed with regression coverage. A further Python 3.10
+run exposed the normal flush-task cleanup path; both close paths now use the
+same atomic active-entry cleanup. The reviewer independently reran the six
+final deadline/shutdown cases and the earlier eight focused regressions.
+
+Final follow-up independently reran the six focused DNS/shutdown/deadline cases
+against the completed cleanup paths; all passed. No actionable implementation
+finding remains. OS DNS resolution may outlive
+its socket/request budget on the existing daemon worker; caller shutdown remains
+bounded and a late lookup cannot send an expired HTTP request. This limitation
+is documented and tested. Shared-vector upstream publication is deferred by
+explicit user choice, and remote GitHub Actions execution is not claimed.
+
+Final review: Standards — 0 open findings; Spec — 0 open implementation findings,
+with the documented DNS boundary and deferred upstream vector publication.
