@@ -15,10 +15,11 @@ from dataclasses import field as dataclass_field
 from pathlib import Path
 from typing import Any
 
-from . import config, log_binding
+from . import config, log_binding, wire
 from .ledger import RuntimeLedger
-from .schema import PRODUCT, event_record
+from .schema import event_record
 from .telemetry import FINDING, INVENTORY, project_event
+from .transport import DisabledTransport, SecurityTransport, create_transport
 
 
 def _json_default(value: Any) -> Any:
@@ -131,9 +132,16 @@ class _PriorityBudget:
 
 
 class Exporter:
-    """Independent bounded OTel Logs and local evidence delivery workers."""
+    """Independent bounded Security transport and local evidence workers."""
 
-    def __init__(self, identity: dict, profile: str, output: Path):
+    def __init__(
+        self,
+        identity: dict,
+        profile: str,
+        output: Path,
+        *,
+        transport: SecurityTransport | None = None,
+    ) -> None:
         self.identity = dict(identity or {})
         self.profile = str(profile or "")
         self.output = Path(output).expanduser().absolute()
@@ -159,7 +167,7 @@ class Exporter:
         self._flush_queue = queue.Queue(maxsize=1)
         self._monitor_stop = threading.Event()
         self._last_file_success = 0.0
-        self._last_otel_call = 0.0
+        self._last_transport_success = 0.0
         self._last_error = 0.0
 
         local_output_enabled = config.flag(
@@ -184,7 +192,21 @@ class Exporter:
         self._file_bytes = 0
         self._writer_lock = threading.RLock()
 
-        self._otel_logger = self._make_logger()
+        self._flush_requested = threading.Event()
+        self._active_lock = threading.Lock()
+        self._active_entries: dict[str, list[_Entry]] = {
+            "security": [],
+            "sbom": [],
+        }
+        self._shutdown_counted: set[int] = set()
+        try:
+            self._transport = transport or create_transport(
+                wire.export_context(self.identity),
+                lambda: self._close_deadline,
+            )
+        except Exception as error:
+            self._transport = DisabledTransport(status="configuration_error")
+            self._diagnostic(error)
 
         self._security_worker = threading.Thread(
             target=self._run_channel,
@@ -255,17 +277,18 @@ class Exporter:
             self._sbom_queue if channel == "sbom" else self._security_queue
         )
         frozen_context = self._freeze_context(span_context, copied)
-        if not self._running:
-            self._loss(channel + ".closed", copied)
-            return False
         try:
-            entry = _Entry(copied, frozen_context, bool(evidence))
-            if channel == "security":
-                evicted = self._security_queue.offer(entry)
-                if evicted is not None:
-                    self._loss("security.priority_evicted", evicted.event)
-            else:
-                target.put_nowait(entry)
+            with self._close_lock:
+                if not self._running:
+                    self._loss(channel + ".closed", copied)
+                    return False
+                entry = _Entry(copied, frozen_context, bool(evidence))
+                if channel == "security":
+                    evicted = self._security_queue.offer(entry)
+                    if evicted is not None:
+                        self._loss("security.priority_evicted", evicted.event)
+                else:
+                    target.put_nowait(entry)
         except queue.Full:
             self._loss(channel + ".queue_full", copied)
         except BaseException:
@@ -289,28 +312,31 @@ class Exporter:
             "security_queue_depth": self._security_queue.qsize(),
             "sbom_queue_depth": self._sbom_queue.qsize(),
             "last_file_write_at": self._stamp_millis(self._last_file_success),
-            "last_otel_api_call_at": self._stamp_millis(self._last_otel_call),
+            "last_transport_success_at": self._stamp_millis(
+                self._last_transport_success
+            ),
             "evidence_file": "disabled"
             if self._file is None
             else str(self._file),
-            "otel_logs_config": config.text(
-                "otel.logs.exporter", "agent_default"
-            ),
-            "backend_acknowledgement": "unknown",
-            "otel_semantics": "api_emit_is_not_export_or_backend_ack",
+            "transport": self._transport.mode,
+            "transport_status": self._transport.status,
+            "backend_acknowledgement": "receiver_acceptance_only",
             "delivery_guarantee": "bounded_best_effort_no_agent_replay",
             "file_write_semantics": "flushed_not_fsynced",
         }
 
     def flush(self, timeout: float = 1.5) -> bool:
-        """Wait briefly for queued records; a blocked OTel SDK cannot block shutdown forever."""
+        """Request immediate batches and wait within the caller's time budget."""
 
         deadline = time.monotonic() + max(0.0, timeout)
+        self._flush_requested.set()
         while time.monotonic() < deadline:
             if (
                 self._security_queue.unfinished_tasks == 0
                 and self._sbom_queue.unfinished_tasks == 0
             ):
+                if not self._closing:
+                    self._flush_requested.clear()
                 return True
             time.sleep(0.01)
         return (
@@ -324,6 +350,8 @@ class Exporter:
                 if not self._closing:
                     self._close_deadline = deadline
                 self._closing = True
+                self._running = False
+                self._flush_requested.set()
                 self._monitor_stop.set()
             if self._flush_task is not None and (
                 not self._flush_task.done() or self._closed
@@ -360,18 +388,7 @@ class Exporter:
                 )
                 drained = self.flush(timeout=remaining()) and snapshot
                 if remaining() > 0:
-                    from opentelemetry._logs import get_logger_provider
-
-                    provider_flush = getattr(
-                        get_logger_provider(), "force_flush", None
-                    )
-                    if provider_flush is not None:
-                        drained = (
-                            provider_flush(
-                                timeout_millis=max(1, int(remaining() * 1000))
-                            )
-                            and drained
-                        )
+                    drained = self._transport.flush(deadline) and drained
                 drained = bool(drained and remaining() > 0)
                 if not drained:
                     self.ledger.shutdown_delivery_uncertain(
@@ -413,6 +430,7 @@ class Exporter:
                         continue
                     if worker is not threading.current_thread():
                         worker.join(timeout=remaining())
+                self._transport.close()
                 self._discard_pending(self._security_queue, "security")
                 self._discard_pending(self._sbom_queue, "sbom")
                 self._close_writer()
@@ -439,6 +457,17 @@ class Exporter:
             task.result(timeout=max(0.0, deadline - time.monotonic()))
         except FutureTimeoutError:
             self._running = False
+            self._transport.close()
+            with self._active_lock:
+                for channel, entries in self._active_entries.items():
+                    for entry in entries:
+                        if id(entry) not in self._shutdown_counted:
+                            self._shutdown_counted.add(id(entry))
+                            self._loss(
+                                channel + ".shutdown_pending", entry.event
+                            )
+            self._discard_pending(self._security_queue, "security")
+            self._discard_pending(self._sbom_queue, "sbom")
             self.ledger.shutdown_delivery_uncertain("shutdown_close_timeout")
 
     def _monitor_loop(self) -> None:
@@ -468,11 +497,52 @@ class Exporter:
         events = 0
         bytes_used = 0
         priority_budget = _PriorityBudget(events_limit, bytes_limit)
-        while self._running or not channel_queue.empty():
+        pending: list[_Entry] = []
+        pending_bytes = 0
+        due = 0.0
+        batch_size = config.limit(
+            "beacon.security.exporter.batch.max_events", 1000
+        )
+        batch_bytes = config.limit(
+            "beacon.security.exporter.batch.max_bytes", 1048576
+        )
+        interval = (
+            config.limit(
+                "beacon.security.exporter.batch.flush_interval_ms", 5000
+            )
+            / 1000
+        )
+
+        def send_pending() -> None:
+            nonlocal pending_bytes
+            if not pending:
+                return
             try:
-                entry = channel_queue.get(timeout=0.1)
+                self._send_batch(pending, channel)
+            finally:
+                with self._active_lock:
+                    self._active_entries[channel] = []
+                for _ in pending:
+                    channel_queue.task_done()
+                pending.clear()
+                pending_bytes = 0
+
+        while self._running or not channel_queue.empty() or pending:
+            if pending and (
+                len(pending) >= batch_size
+                or pending_bytes >= batch_bytes
+                or time.monotonic() >= due
+                or self._closing
+                or (self._flush_requested.is_set() and channel_queue.empty())
+            ):
+                send_pending()
+            if not self._running and channel_queue.empty():
+                break
+            try:
+                entry = channel_queue.get(timeout=0.05)
             except queue.Empty:
                 continue
+            held = False
             try:
                 now_second = int(time.monotonic())
                 if now_second != second:
@@ -528,7 +598,7 @@ class Exporter:
                 # A byte-budget reduction is still an incomplete security
                 # record.  Preserve it in the local evidence stream even if
                 # the caller did not mark the original event as evidence;
-                # OTel delivery alone is only an API emission.
+                # Remote delivery alone cannot preserve local diagnostics.
                 export_entry = (
                     _Entry(
                         payload,
@@ -538,29 +608,95 @@ class Exporter:
                     if truncated
                     else entry
                 )
-                self._export(export_entry, encoded, channel)
+                self._write_local(export_entry, encoded, channel)
+                if not pending:
+                    due = time.monotonic() + interval
+                pending.append(export_entry)
+                pending_bytes += record_bytes
+                with self._active_lock:
+                    self._active_entries[channel] = list(pending)
+                held = True
+                if channel == "sbom":
+                    send_pending()
                 self._count(channel + ".processed")
             except BaseException as error:
                 self._count(channel + ".failed")
                 self._record_delivery_failure(entry.event)
                 self._diagnostic(error)
             finally:
-                channel_queue.task_done()
+                if not held:
+                    channel_queue.task_done()
+        send_pending()
         if channel == "security":
             self._close_writer()
 
-    def _export(self, entry: _Entry, encoded: bytes, channel: str) -> None:
-        event = entry.event
-        body = encoded.decode("utf-8")
+    def _send_batch(self, entries: list[_Entry], channel: str) -> None:
+        from .runtime import suppress
+
+        if self._transport.status == "disabled":
+            self._count(channel + ".remote_disabled", len(entries))
+            return
+        if self._transport.status == "configuration_error":
+            for entry in entries:
+                self._loss(channel + ".configuration_error", entry.event)
+            return
+        deadline = (
+            time.monotonic()
+            + config.limit(
+                "beacon.security.exporter.retry.max_elapsed_ms", 30000
+            )
+            / 1000
+        )
+        mapped = []
+        for entry in entries:
+            try:
+                message = (
+                    wire.snapshot(entry.event)
+                    if channel == "sbom"
+                    else wire.finding(entry.event)
+                )
+                mapped.append((entry, message))
+            except Exception as error:
+                self._loss(channel + ".invalid_wire_event", entry.event)
+                self._diagnostic(error)
+        if not mapped:
+            return
         try:
-            self._emit_otel(body, event, entry.span_context)
-            self._last_otel_call = time.time()
-            self._count(channel + ".otel_api_emitted")
-        except BaseException as error:
-            self._count(channel + ".otel_api_failed")
-            self._record_delivery_failure(event)
+            with suppress():
+                if channel == "sbom":
+                    result = self._transport.publish_sbom(
+                        mapped[0][1], deadline
+                    )
+                else:
+                    result = self._transport.export_findings(
+                        [message for _, message in mapped], deadline
+                    )
+            self._count(channel + ".transport_attempts", result.attempts)
+            for entry, message in mapped:
+                with self._active_lock:
+                    expired = id(entry) in self._shutdown_counted
+                if expired:
+                    continue
+                if message.event_id in result.failed:
+                    self._loss(
+                        channel + "." + result.failed[message.event_id],
+                        entry.event,
+                    )
+                elif result.disabled:
+                    self._count(channel + ".remote_disabled")
+                else:
+                    self._last_transport_success = time.time()
+                    self._count(channel + ".exported")
+        except Exception as error:
+            for entry, _ in mapped:
+                self._loss(channel + ".transport_failed", entry.event)
             self._diagnostic(error)
 
+    def _write_local(
+        self, entry: _Entry, encoded: bytes, channel: str
+    ) -> None:
+        event = entry.event
+        body = encoded.decode("utf-8")
         if channel != "security" or self._file is None:
             return
         if not entry.evidence:
@@ -752,43 +888,11 @@ class Exporter:
         return event.get("event_name") == FINDING
 
     @staticmethod
-    def _make_logger() -> Any:
-        try:
-            from opentelemetry._logs import get_logger
-
-            return get_logger(PRODUCT, config.VERSION)
-        except BaseException:
-            return None
-
-    @staticmethod
     def _freeze_context(span_context: Any, event: Mapping[str, Any]) -> Any:
         try:
             return Exporter._otel_context(span_context, event)
         except BaseException:
             return None
-
-    def _emit_otel(
-        self, body: str, event: Mapping[str, Any], span_context: Any
-    ) -> None:
-        logger = self._otel_logger
-        if logger is None:
-            raise RuntimeError("otel_logs_unavailable")
-        context = self._otel_context(span_context, event)
-        kwargs: dict[str, Any] = {
-            "timestamp": log_binding.event_time(event["observed_at"]),
-            "body": body,
-            "severity_text": "INFO",
-            "attributes": log_binding.attributes(event),
-            "context": context,
-            "event_name": str(event.get("event_name", "")),
-        }
-        try:
-            from opentelemetry._logs import SeverityNumber
-
-            kwargs["severity_number"] = SeverityNumber.INFO
-        except BaseException:
-            pass
-        logger.emit(**kwargs)
 
     @staticmethod
     def _otel_context(span_context: Any, event: Mapping[str, Any]) -> Any:

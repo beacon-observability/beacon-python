@@ -7,6 +7,7 @@ import json
 import pytest
 from beacon_security.exporter import Exporter
 from beacon_security.state import SecurityState
+from export_capture import capture_delivery
 
 IDENTITY = {
     "application_id": "export-policy",
@@ -27,9 +28,9 @@ def test_export_policy_covers_otel_jsonl_and_queue_budgets(
     monkeypatch.setenv("BEACON_SECURITY_EVIDENCE_FILE", str(evidence))
     logged = []
     exporter = Exporter(IDENTITY, "export-policy", tmp_path)
-    monkeypatch.setattr(
+    capture_delivery(
+        monkeypatch,
         exporter,
-        "_emit_otel",
         lambda _body, event, _context: logged.append(event),
     )
     try:
@@ -86,9 +87,9 @@ def test_filtered_observation_does_not_prevent_same_request_upgrade(
     monkeypatch.setenv("OTEL_LOGS_EXPORTER", "none")
     exporter = Exporter(IDENTITY, "export-upgrade", tmp_path)
     logged = []
-    monkeypatch.setattr(
+    capture_delivery(
+        monkeypatch,
         exporter,
-        "_emit_otel",
         lambda _body, event, _context: logged.append(event),
     )
     state = SecurityState(IDENTITY)

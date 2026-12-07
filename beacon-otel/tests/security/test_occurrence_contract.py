@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from beacon_security.ledger import RuntimeLedger
 from beacon_security.state import SecurityState
+from export_capture import capture_legacy_logs
 from jsonschema import Draft202012Validator, FormatChecker
 
 _SCHEMA = json.loads(
@@ -199,7 +200,9 @@ def test_lightweight_occurrences_reach_otlp_http(
         )
     )
     exporter = Exporter(IDENTITY, "otlp-occurrences", tmp_path)
-    exporter._otel_logger = provider.get_logger("io.beacon.security")
+    capture_legacy_logs(
+        monkeypatch, exporter, provider.get_logger("io.beacon.security")
+    )
     try:
         if fragments:
             monkeypatch.setenv("BEACON_SECURITY_ANALYSIS_SQL_DIALECT", "ansi")

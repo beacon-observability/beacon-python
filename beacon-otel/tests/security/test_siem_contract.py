@@ -9,6 +9,7 @@ import pytest
 from beacon_security import log_binding, siem
 from beacon_security._sbom_events import dependency_snapshot
 from beacon_security.exporter import Exporter
+from export_capture import capture_delivery, capture_legacy_logs
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 
 FIXTURES = Path(__file__).parent / "fixtures" / "spec"
@@ -85,9 +86,7 @@ def test_export_boundary_and_final_byte_limit(
     body = json.loads((FIXTURES / "examples/finding-v2.json").read_text())
     logged = []
     exporter = Exporter(IDENTITY, "test", tmp_path)
-    monkeypatch.setattr(
-        exporter, "_emit_otel", lambda raw, *_: logged.append(raw)
-    )
+    capture_delivery(monkeypatch, exporter, lambda raw, *_: logged.append(raw))
     try:
         exporter.emit(body, evidence=True)
         assert exporter.flush(5)
@@ -172,7 +171,7 @@ def test_inventory_multipart_uses_final_body_bytes(
         "siem/inputs/sbom-part-1.json",
     ],
 )
-def test_real_otel_http_transport(
+def test_legacy_diagnostic_binding_over_http(
     fixture: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import threading
@@ -215,7 +214,9 @@ def test_real_otel_http_transport(
     )
     monkeypatch.setenv("BEACON_SECURITY_EXPORT_NO_EVIDENCE_ENABLED", "true")
     exporter = Exporter(IDENTITY, "transport", tmp_path)
-    exporter._otel_logger = provider.get_logger("io.beacon.security")
+    capture_legacy_logs(
+        monkeypatch, exporter, provider.get_logger("io.beacon.security")
+    )
     try:
         event = json.loads((FIXTURES / "examples" / fixture).read_text())
         if "span_id" in event:
@@ -273,9 +274,7 @@ def test_profile_retains_default_no_evidence_filter(
     )
     exporter = Exporter(IDENTITY, "filter", tmp_path)
     logged = []
-    monkeypatch.setattr(
-        exporter, "_emit_otel", lambda *args: logged.append(args)
-    )
+    capture_delivery(monkeypatch, exporter, lambda *args: logged.append(args))
     try:
         event = json.loads((FIXTURES / "examples/finding-v2.json").read_text())
         assert event["attack_evidence"]["status"] == "no_evidence"
@@ -297,9 +296,7 @@ def test_truncated_v2_is_preserved_without_second_truncation(
     event["stack"] = [{"function": "x" * 10000}]
     exporter = Exporter(IDENTITY, "truncated", tmp_path)
     logged: list[str] = []
-    monkeypatch.setattr(
-        exporter, "_emit_otel", lambda raw, *_: logged.append(raw)
-    )
+    capture_delivery(monkeypatch, exporter, lambda raw, *_: logged.append(raw))
     try:
         exporter.emit(event)
         assert exporter.flush(5)
@@ -343,9 +340,7 @@ def test_missing_span_does_not_fabricate_export_field(
     event.pop("span_id")
     logged: list[str] = []
     exporter = Exporter(IDENTITY, "missing-span", tmp_path)
-    monkeypatch.setattr(
-        exporter, "_emit_otel", lambda raw, *_: logged.append(raw)
-    )
+    capture_delivery(monkeypatch, exporter, lambda raw, *_: logged.append(raw))
     try:
         exporter.emit(event)
         assert exporter.flush(5)
@@ -473,9 +468,7 @@ def test_invalid_time_fails_export_without_file_or_otel(
     event["observed_at"] = invalid
     emitted = []
     exporter = Exporter(IDENTITY, "invalid-time", tmp_path)
-    monkeypatch.setattr(
-        exporter, "_emit_otel", lambda *args: emitted.append(args)
-    )
+    capture_delivery(monkeypatch, exporter, lambda *args: emitted.append(args))
     try:
         exporter.emit(event, evidence=True)
         assert exporter.flush(5)
@@ -502,7 +495,9 @@ def test_retransmission_retains_metadata_after_queue_delay(
     provider = LoggerProvider()
     provider.add_log_record_processor(SimpleLogRecordProcessor(logs))
     exporter = Exporter(IDENTITY, "retry", tmp_path)
-    exporter._otel_logger = provider.get_logger("io.beacon.security")
+    capture_legacy_logs(
+        monkeypatch, exporter, provider.get_logger("io.beacon.security")
+    )
     try:
         exporter.emit(event)
         assert exporter.flush(5)

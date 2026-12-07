@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from beacon_security import exporter as module
 from beacon_security.exporter import Exporter
+from export_capture import capture_delivery
 
 RUN_CHANNEL = Exporter._run_channel
 
@@ -43,6 +44,7 @@ def paused_exporter(monkeypatch, tmp_path):
     monkeypatch.setenv("BEACON_SECURITY_PYTHON_INCLUDE", "security_sample")
     monkeypatch.setenv("BEACON_SECURITY_LOCAL_OUTPUT_ENABLED", "false")
     monkeypatch.setenv("BEACON_SECURITY_EXPORT_QUEUE_SIZE", "16")
+    monkeypatch.setenv("BEACON_SECURITY_EXPORTER_BATCH_MAX_EVENTS", "1")
     monkeypatch.setenv("OTEL_LOGS_EXPORTER", "none")
     monkeypatch.setattr(Exporter, "_run_channel", lambda *_: None)
     monkeypatch.setattr(Exporter, "_monitor_loop", lambda *_: None)
@@ -71,7 +73,7 @@ def drain(exporter, monkeypatch, after=None):
             after(len(emitted))
 
     monkeypatch.setattr(exporter._security_queue, "get", until_empty)
-    monkeypatch.setattr(exporter, "_emit_otel", capture)
+    capture_delivery(monkeypatch, exporter, capture)
     with monkeypatch.context() as clock_patch:
         if module.time is time:
 
