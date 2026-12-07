@@ -1,0 +1,2 @@
+beacon-otel: add pinned Beacon Security protobuf v1 bindings, offline generation,
+and provenance checks as the first phase of the independent Security exporter.

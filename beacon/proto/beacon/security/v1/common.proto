@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package beacon.security.v1;
+
+option java_multiple_files = true;
+option java_package = "io.beacon.security.proto.v1";
+option java_outer_classname = "CommonProto";
+option go_package = "github.com/beacon-observability/beacon-spec/gen/go/beacon/security/v1;securityv1";
+option csharp_namespace = "Beacon.Security.V1";
+
+// ExportContext is sent once per request. It carries the producer build
+// identity and the OpenTelemetry resource and scope that describe the source
+// process, service, and runtime.
+message ExportContext {
+  ProducerInfo producer = 1;
+  Resource resource = 2;
+  InstrumentationScope scope = 3;
+}
+
+// ProducerInfo identifies the Beacon implementation that created the request.
+// It must not be used to identify the observed application.
+message ProducerInfo {
+  // Runtime language, for example java, python, nodejs, php, or rust.
+  string language = 1;
+  // Runtime language version, for example 21 or 3.12.
+  string language_version = 2;
+  // Beacon implementation artifact, for example beacon-java.
+  string implementation = 3;
+  // Beacon implementation version.
+  string implementation_version = 4;
+}
+
+// Resource mirrors the OpenTelemetry resource data model. Beacon vendors the
+// model here so the wire contract is self-contained and can be mapped 1:1 from
+// an OpenTelemetry Resource.
+message Resource {
+  repeated KeyValue attributes = 1;
+}
+
+// InstrumentationScope mirrors the OpenTelemetry instrumentation scope data
+// model. The scope name is implementation-defined, but it must identify the
+// Beacon Security producer rather than the observed application.
+message InstrumentationScope {
+  string name = 1;
+  string version = 2;
+  repeated KeyValue attributes = 3;
+}
+
+message KeyValue {
+  string key = 1;
+  AttributeValue value = 2;
+}
+
+message AttributeValue {
+  oneof value {
+    string string_value = 1;
+    bool bool_value = 2;
+    int64 int_value = 3;
+    double double_value = 4;
+    ArrayValue array_value = 5;
+    KeyValueList kvlist_value = 6;
+    bytes bytes_value = 7;
+  }
+}
+
+message ArrayValue {
+  repeated AttributeValue values = 1;
+}
+
+message KeyValueList {
+  repeated KeyValue values = 1;
+}
+
+// Component is a dependency or the artifact that contains an observed sink.
+// identity_hash is a stable metadata deduplication key. artifact_sha256, when
+// present, is the digest of the actual observed artifact and is not a synthetic
+// metadata digest.
+message Component {
+  string name = 1;
+  string version = 2;
+  optional string identity_hash = 3;
+  optional string artifact_sha256 = 4;
+}

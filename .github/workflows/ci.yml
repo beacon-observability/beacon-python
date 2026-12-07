@@ -29,6 +29,13 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Check version and baseline
         run: python beacon/scripts/check-version.py
+      - name: Check generated Security protobuf bindings
+        run: |
+          uv venv .security-proto-env
+          uv pip install --python .security-proto-env/bin/python -r beacon/requirements-security-proto.txt
+          .security-proto-env/bin/python beacon/scripts/generate-security-proto.py --check
+          .security-proto-env/bin/python beacon/scripts/generate-security-proto.py
+          git diff --exit-code -- beacon-otel/src/beacon_security/proto
       - name: Lint Beacon-owned code
         run: |
           uvx --from ruff==0.14.1 ruff check --config beacon/ruff.toml \
@@ -61,6 +68,7 @@ jobs:
           uv pip check --python .beacon-test-env/bin/python
           .beacon-test-env/bin/python -m pytest -q beacon/tests beacon-otel/tests --ignore=beacon-otel/tests/security
           .beacon-test-env/bin/python -m pytest -q beacon-otel/tests/security/test_schema_contract.py
+          .beacon-test-env/bin/python -m pytest -q beacon-otel/tests/security/test_proto_contract.py
           .beacon-test-env/bin/python -m pytest -q sdk-extension/beacon-profiling/tests
           .beacon-test-env/bin/beacon --version
       - name: Install Beacon Security test dependencies

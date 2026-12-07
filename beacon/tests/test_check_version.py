@@ -169,6 +169,71 @@ class SecurityProvenanceTest(unittest.TestCase):
                     ):
                         self.checker.check_security_provenance()
 
+    def test_rejects_missing_wire_profile(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            properties = Path(directory) / "security-spec.properties"
+            properties.write_text(
+                "\n".join(
+                    line
+                    for line in self.checker.SECURITY_PROPERTIES_FILE.read_text().splitlines()
+                    if not line.startswith("wireProfile=")
+                ),
+                encoding="utf-8",
+            )
+            with patch.object(
+                self.checker, "SECURITY_PROPERTIES_FILE", properties
+            ):
+                with self.assertRaisesRegex(
+                    ValueError, "contract pin differs"
+                ):
+                    self.checker.check_security_provenance()
+
+    def test_rejects_different_wire_contract_pin(self) -> None:
+        migration = json.loads(
+            self.checker.SECURITY_MIGRATION_FILE.read_text(encoding="utf-8")
+        )
+        migration["contract"]["commit"] = "0" * 40
+        with tempfile.TemporaryDirectory() as directory:
+            lock = Path(directory) / "migration.json"
+            lock.write_text(json.dumps(migration), encoding="utf-8")
+            with patch.object(self.checker, "SECURITY_MIGRATION_FILE", lock):
+                with self.assertRaisesRegex(ValueError, "wire contract pin"):
+                    self.checker.check_security_provenance()
+
+    def test_rejects_changed_missing_or_extra_proto_artifacts(self) -> None:
+        contract = json.loads(
+            self.checker.SECURITY_MIGRATION_FILE.read_text(encoding="utf-8")
+        )["contract"]
+        directories = (
+            "beacon/proto",
+            "beacon-otel/src/beacon_security/proto",
+        )
+        for field, directory in zip(
+            ("protoSha256", "generatedProtoSha256"), directories
+        ):
+            for change in ("modified", "missing", "extra"):
+                with (
+                    self.subTest(directory=directory, change=change),
+                    tempfile.TemporaryDirectory() as temporary,
+                ):
+                    root = Path(temporary)
+                    for name in directories:
+                        shutil.copytree(ROOT / name, root / name)
+                    path = root / directory / next(iter(contract[field]))
+                    if change == "modified":
+                        path.write_bytes(path.read_bytes() + b"\n")
+                    elif change == "missing":
+                        path.unlink()
+                    else:
+                        path.with_name("unexpected" + path.suffix).touch()
+                    with patch.object(self.checker, "ROOT", root):
+                        with self.assertRaisesRegex(
+                            ValueError, "proto artifacts differ"
+                        ):
+                            self.checker.check_security_proto_artifacts(
+                                contract
+                            )
+
 
 if __name__ == "__main__":
     unittest.main()

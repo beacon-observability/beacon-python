@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package beacon.security.v1;
+
+import "beacon/security/v1/common.proto";
+import "beacon/security/v1/finding.proto";
+import "beacon/security/v1/sbom.proto";
+
+option java_multiple_files = true;
+option java_package = "io.beacon.security.proto.v1";
+option java_outer_classname = "ExportProto";
+option go_package = "github.com/beacon-observability/beacon-spec/gen/go/beacon/security/v1;securityv1";
+option csharp_namespace = "Beacon.Security.V1";
+
+// SecurityExportService is the Beacon Security ingest contract. It is exposed
+// as a unary gRPC service and as HTTP/protobuf endpoints.
+service SecurityExportService {
+  // ExportFindings publishes one batch of finding occurrences.
+  rpc ExportFindings(ExportFindingsRequest) returns (ExportFindingsResponse);
+
+  // PublishSbom publishes one part of a runtime dependency inventory.
+  rpc PublishSbom(PublishSbomRequest) returns (PublishSbomResponse);
+}
+
+message ExportFindingsRequest {
+  ExportContext context = 1;
+  repeated Finding findings = 2;
+}
+
+message ExportFindingsResponse {
+  PartialSuccess partial_success = 1;
+}
+
+message PublishSbomRequest {
+  ExportContext context = 1;
+
+  oneof update {
+    SbomSnapshot snapshot = 2;
+    // SbomDelta delta = 3;  // Reserved for a future additive update.
+  }
+}
+
+message PublishSbomResponse {
+  PartialSuccess partial_success = 1;
+}
+
+// PartialSuccess reports per-event rejections while the request itself is
+// accepted. A missing partial_success means every event was accepted.
+message PartialSuccess {
+  uint32 rejected_events = 1;
+  repeated RejectedEvent rejected = 2;
+  string error_message = 3;
+
+  // retry_after_ms is a producer hint for rejected events. Zero means no
+  // specific delay is requested.
+  int64 retry_after_ms = 4;
+}
+
+message RejectedEvent {
+  string event_id = 1;
+
+  // code is a stable machine-readable reason, for example invalid_event,
+  // too_large, duplicate, quota_exceeded, or unsupported_field.
+  string code = 2;
+
+  // retryable indicates whether retrying the same event_id may succeed.
+  bool retryable = 3;
+
+  string message = 4;
+}
