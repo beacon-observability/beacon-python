@@ -156,3 +156,47 @@ def test_runtime_single_empty_snapshot() -> None:
     result = wire.snapshot(events[0])
     assert not result.dependencies and not result.HasField("part_index")
     assert result.snapshot_hash == wire.snapshot_hash([])
+
+
+@pytest.mark.parametrize(
+    "mode,enabled", [("none", True), ("http", False), ("http", True)]
+)
+def test_remote_planning_limits_preserve_local_sbom(
+    monkeypatch, tmp_path, mode: str, enabled: bool
+) -> None:
+    from beacon_security._sbom_metadata import _MetadataCache
+    from beacon_security.sbom import SbomInventory
+
+    monkeypatch.setenv("BEACON_SECURITY_LOCAL_OUTPUT_ENABLED", "true")
+    monkeypatch.setenv("BEACON_SECURITY_EXPORTER_MODE", mode)
+    monkeypatch.setenv("BEACON_SECURITY_EXPORTER_ENDPOINT", "http://unused")
+    monkeypatch.setenv(
+        "BEACON_SECURITY_SBOM_EXPORTER_ENABLED", str(enabled).lower()
+    )
+    monkeypatch.setenv("BEACON_SECURITY_EXPORTER_SBOM_MAX_BYTES", "1")
+    events = []
+    inventory = SbomInventory(
+        {"instance_id": "process"}, tmp_path, events.append
+    )
+    monkeypatch.setattr(inventory, "_loaded_modules", list)
+    monkeypatch.setattr(
+        inventory, "_load_metadata", lambda now: _MetadataCache(now, [], {})
+    )
+    inventory.refresh()
+    assert (tmp_path / "application.cdx.json").exists()
+    assert (
+        json.loads((tmp_path / "application.cdx.json").read_text())[
+            "bomFormat"
+        ]
+        == "CycloneDX"
+    )
+    assert inventory.health()["status"] == "current"
+    if mode == "http" and enabled:
+        assert events == [] and inventory._retry_publication
+        monkeypatch.setenv(
+            "BEACON_SECURITY_EXPORTER_SBOM_MAX_BYTES", "4194304"
+        )
+        inventory.refresh()
+        assert events and not inventory._retry_publication
+    else:
+        assert events
