@@ -216,6 +216,7 @@ def test_retry_failure_preserves_diagnostic_file_and_reports_loss(
         try:
             exporter.emit(finding(), evidence=True)
             assert exporter.flush(1)
+            assert len(received) == 1
             assert exporter.delivery()["counters"]["security.http_403"] == 1
             assert exporter.delivery()["dropped"] == 1
             assert (
@@ -308,3 +309,28 @@ def test_shutdown_is_bounded_during_system_dns_and_no_late_send(
             exporter.close(1)
         assert not exporter._security_worker.is_alive()
         assert received == []
+
+
+def test_completed_shutdown_task_counts_stalled_local_entry(
+    monkeypatch, tmp_path
+) -> None:
+    entered, release = threading.Event(), threading.Event()
+    exporter = Exporter({"instance_id": "process"}, "shutdown", tmp_path)
+
+    def write(*_args):
+        entered.set()
+        release.wait(2)
+
+    monkeypatch.setattr(exporter, "_write_local", write)
+    try:
+        exporter.emit(finding())
+        assert entered.wait(1)
+        # Wait beyond the task's own deadline so its normal completion path,
+        # rather than close()'s caller-side Future timeout, owns cleanup.
+        task = exporter.start_flush(time.monotonic() + 0.02, close=True)
+        assert task.result(timeout=1) is False
+        assert exporter._closed
+        assert exporter.delivery()["security_dropped"] == 1
+    finally:
+        release.set()
+        exporter.close(1)

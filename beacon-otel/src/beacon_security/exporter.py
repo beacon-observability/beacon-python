@@ -430,6 +430,7 @@ class Exporter:
                     if worker is not threading.current_thread():
                         worker.join(timeout=remaining())
                 self._transport.close()
+                self._drop_active()
                 self._discard_pending(self._security_queue, "security")
                 self._discard_pending(self._sbom_queue, "sbom")
                 self._close_writer()
@@ -457,14 +458,7 @@ class Exporter:
         except FutureTimeoutError:
             self._running = False
             self._transport.close()
-            with self._active_lock:
-                pending = [
-                    (channel, entry)
-                    for channel, entries in self._active_entries.items()
-                    for entry in entries.values()
-                ]
-            for channel, entry in pending:
-                self._finish_entry(entry, channel, "shutdown_pending")
+            self._drop_active()
             self._discard_pending(self._security_queue, "security")
             self._discard_pending(self._sbom_queue, "sbom")
             self.ledger.shutdown_delivery_uncertain("shutdown_close_timeout")
@@ -699,6 +693,16 @@ class Exporter:
             for entry, _ in mapped:
                 self._finish_entry(entry, channel, "transport_failed")
             self._diagnostic(error)
+
+    def _drop_active(self) -> None:
+        with self._active_lock:
+            pending = [
+                (channel, entry)
+                for channel, entries in self._active_entries.items()
+                for entry in entries.values()
+            ]
+        for channel, entry in pending:
+            self._finish_entry(entry, channel, "shutdown_pending")
 
     def _finish_entry(self, entry: _Entry, channel: str, outcome: str) -> None:
         # Removing the active record claims its terminal outcome atomically.
