@@ -25,6 +25,7 @@ from typing import Any
 from . import config
 from ._sbom_build import _BuildSupport
 from ._sbom_events import (
+    WireSnapshotLimitError,
     component_identity,
     dependency_entries,
     encode_dependency_snapshot,
@@ -496,21 +497,27 @@ class SbomInventory(_MetadataSupport, _BuildSupport):
             or entries != self._last_accepted_entries
             or now - self._last_published_monotonic >= self.resend_seconds
         )
-        snapshot_events = (
-            encode_dependency_snapshot(
-                {
-                    "event_name": "beacon.security.sbom.inventory",
-                    "instance_id": self.instance_id,
-                    "observed_at": observed_at,
-                    "started_at": self.started_at,
-                    "uptime_ms": uptime_ms,
-                },
-                entries,
-                self.identity,
+        publication_error = None
+        try:
+            snapshot_events = (
+                encode_dependency_snapshot(
+                    {
+                        "event_name": "beacon.security.sbom.inventory",
+                        "instance_id": self.instance_id,
+                        "observed_at": observed_at,
+                        "started_at": self.started_at,
+                        "uptime_ms": uptime_ms,
+                    },
+                    entries,
+                    self.identity,
+                )
+                if publish
+                else []
             )
-            if publish
-            else []
-        )
+        except WireSnapshotLimitError as error:
+            snapshot_events = []
+            publication_error = error
+            self._retry_publication = True
 
         components = {
             ref: component_identity(record["name"], record.get("version", ""))
@@ -545,6 +552,8 @@ class SbomInventory(_MetadataSupport, _BuildSupport):
                 "reasons": reasons,
                 "quality": quality,
             }
+        if publication_error is not None:
+            self._warn_failure(publication_error)
         if snapshot_events:
             self._last_inventory_observed_at = observed_at
             self._retry_publication = True

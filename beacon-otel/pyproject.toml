@@ -30,6 +30,8 @@ dependencies = [
   "opentelemetry-instrumentation == 0.66b2",
   "opentelemetry-instrumentation-threading == 0.66b2",
   "opentelemetry-exporter-otlp == 1.45.2",
+  "protobuf >= 6.33.6, < 7",
+  "grpcio >= 1.78.0, < 2",
   "packaging >= 24",
   "wrapt >= 1.17, < 3",
 ]

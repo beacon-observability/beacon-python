@@ -530,12 +530,14 @@ wheels = [
 name = "beacon-otel"
 source = { editable = "beacon-otel" }
 dependencies = [
+    { name = "grpcio" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp" },
     { name = "opentelemetry-instrumentation" },
     { name = "opentelemetry-instrumentation-threading" },
     { name = "opentelemetry-sdk" },
     { name = "packaging" },
+    { name = "protobuf" },
     { name = "wrapt" },
 ]
 
@@ -752,6 +754,7 @@ wsgi = [
 
 [package.metadata]
 requires-dist = [
+    { name = "grpcio", specifier = ">=1.78.0,<2" },
     { name = "beacon-profiling", marker = "extra == 'profiling'", editable = "sdk-extension/beacon-profiling" },
     { name = "opentelemetry-api", git = "https://github.com/open-telemetry/opentelemetry-python?subdirectory=opentelemetry-api&tag=v1.45.2" },
     { name = "opentelemetry-exporter-otlp", git = "https://github.com/open-telemetry/opentelemetry-python?subdirectory=exporter%2Fopentelemetry-exporter-otlp&tag=v1.45.2" },
@@ -861,6 +864,7 @@ requires-dist = [
     { name = "opentelemetry-instrumentation-wsgi", marker = "extra == 'wsgi'", editable = "instrumentation/opentelemetry-instrumentation-wsgi" },
     { name = "opentelemetry-sdk", git = "https://github.com/open-telemetry/opentelemetry-python?subdirectory=opentelemetry-sdk&tag=v1.45.2" },
     { name = "packaging", specifier = ">=24" },
+    { name = "protobuf", specifier = ">=6.33.6,<7" },
     { name = "wrapt", specifier = ">=1.17,<3" },
 ]
 provides-extras = ["aio-pika", "aiohttp-client", "aiohttp-server", "aiokafka", "aiopg", "all", "asgi", "asyncclick", "asyncio", "asyncpg", "aws-lambda", "boto3sqs", "botocore", "cassandra", "celery", "click", "confluent-kafka", "dbapi", "django", "exceptions", "falcon", "fastapi", "flask", "grpc", "httpx", "jinja2", "kafka-python", "logging", "mysql", "mysqlclient", "pika", "profiling", "psycopg", "psycopg2", "pymemcache", "pymongo", "pymssql", "pymysql", "pyramid", "redis", "remoulade", "requests", "sqlalchemy", "sqlite3", "starlette", "structlog", "system-metrics", "threading", "tornado", "tortoiseorm", "urllib", "urllib3", "wsgi"]

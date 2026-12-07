@@ -1,0 +1,41 @@
+{
+  "context": {
+    "producer": {
+      "language": "python",
+      "language_version": "3.14.0",
+      "implementation": "beacon-otel",
+      "implementation_version": "1.5.0"
+    },
+    "resource": {
+      "attributes": [
+        {
+          "key": "service.name",
+          "value": {
+            "string_value": "orders"
+          }
+        }
+      ]
+    },
+    "scope": {
+      "name": "io.beacon.security",
+      "version": "1.5.0"
+    }
+  },
+  "snapshot": {
+    "event_id": "sbom-part-0",
+    "collection_id": "collection-multipart",
+    "time_unix_nano": "1790899200000000000",
+    "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+    "started_at_unix_nano": "1790899199000000000",
+    "uptime_ms": "1000",
+    "part_index": 0,
+    "part_count": 2,
+    "dependencies": [
+      {
+        "name": "a",
+        "version": "1.0"
+      }
+    ],
+    "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9"
+  }
+}

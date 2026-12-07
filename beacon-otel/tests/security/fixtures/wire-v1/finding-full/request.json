@@ -1,0 +1,95 @@
+{
+  "context": {
+    "producer": {
+      "language": "python",
+      "language_version": "3.14.0",
+      "implementation": "beacon-otel",
+      "implementation_version": "1.5.0"
+    },
+    "resource": {
+      "attributes": [
+        {
+          "key": "service.name",
+          "value": {
+            "string_value": "orders"
+          }
+        }
+      ]
+    },
+    "scope": {
+      "name": "io.beacon.security",
+      "version": "1.5.0"
+    }
+  },
+  "findings": [
+    {
+      "event_id": "ev-full",
+      "time_unix_nano": "1790899200000000000",
+      "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+      "finding_id": "finding-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fingerprint_version": 1,
+      "rule": "sql_injection",
+      "precision": "exact",
+      "attack_evidence": {
+        "status": "suspected",
+        "reason": "sql_structure_change"
+      },
+      "request": {
+        "method": "GET",
+        "route": "/orders",
+        "status_code": 200
+      },
+      "sink": {
+        "function": "db.execute",
+        "role": "sql_template",
+        "location": "orders.py:42"
+      },
+      "component": {
+        "name": "orders",
+        "version": "1.0",
+        "identity_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "artifact_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "trace": {
+        "trace_id": "0123456789abcdef0123456789abcdef",
+        "span_id": "fedcba9876543210",
+        "trace_flags": 1
+      },
+      "evidence": {
+        "sources": [
+          {
+            "id": "src-1",
+            "type": "http.request.parameter",
+            "name": "id",
+            "location": "query",
+            "value_type": "string",
+            "value_length": 0
+          }
+        ],
+        "propagation": [
+          {
+            "id": 1,
+            "source_id": "src-1",
+            "operation": "source",
+            "location": "query"
+          }
+        ],
+        "ranges": [
+          {
+            "source_id": "src-1",
+            "end": "0",
+            "exact": true,
+            "unit": "unicode_code_point"
+          }
+        ],
+        "stack": [
+          "orders.py:42"
+        ]
+      },
+      "coverage": {
+        "evidence_sampled": true,
+        "collection_complete": true
+      }
+    }
+  ]
+}

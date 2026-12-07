@@ -1,0 +1,4 @@
+# Development-only compiler; not required to build or use the wheel.
+grpcio-tools==1.78.0
+grpcio==1.78.0
+protobuf==6.33.6

@@ -492,15 +492,17 @@ def test_uvicorn_shutdown_flush_failure_preserves_business_outcome_and_invalidat
 
     from beacon_security.frameworks import _uvicorn_shutdown
 
-    import opentelemetry._logs as otel_logs
-
     class Provider:
         def force_flush(self, timeout_millis):
             if force_flush_mode == "raises":
-                raise RuntimeError("forced log flush failure")
+                raise RuntimeError("forced transport flush failure")
             return False
 
-    monkeypatch.setattr(otel_logs, "get_logger_provider", lambda: Provider())
+    monkeypatch.setattr(
+        runtime.get_runtime().exporter._transport,
+        "flush",
+        lambda _deadline: Provider().force_flush(1000),
+    )
     result = object()
 
     async def successful_shutdown(*args, **kwargs):
@@ -549,12 +551,10 @@ def test_uvicorn_shutdown_flush_failure_preserves_business_outcome_and_invalidat
         runtime.stop()
 
 
-def test_async_flush_keeps_event_loop_running_when_shared_provider_stalls(
+def test_async_flush_keeps_event_loop_running_when_security_transport_stalls(
     monkeypatch, tmp_path
 ):
     import time
-
-    import opentelemetry._logs as otel_logs
 
     runtime, state, token = _start_runtime(monkeypatch, tmp_path)
     runtime.detach_state(token)
@@ -567,7 +567,11 @@ def test_async_flush_keeps_event_loop_running_when_shared_provider_stalls(
             release.wait(5)
             return True
 
-    monkeypatch.setattr(otel_logs, "get_logger_provider", lambda: Provider())
+    monkeypatch.setattr(
+        runtime.get_runtime().exporter._transport,
+        "flush",
+        lambda _deadline: Provider().force_flush(1000),
+    )
     exporter = runtime.get_runtime().exporter
     try:
         exporter.start_flush(time.monotonic() + 1)

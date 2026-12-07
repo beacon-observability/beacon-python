@@ -1,0 +1,137 @@
+syntax = "proto3";
+
+package beacon.security.v1;
+
+import "beacon/security/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "io.beacon.security.proto.v1";
+option java_outer_classname = "FindingProto";
+option go_package = "github.com/beacon-observability/beacon-spec/gen/go/beacon/security/v1;securityv1";
+option csharp_namespace = "Beacon.Security.V1";
+
+// Finding records one modeled source-to-sink runtime observation. A finding is
+// an observation or candidate risk. It is not a confirmed vulnerability or a
+// confirmed exploitation outcome.
+message Finding {
+  // event_id is the per-occurrence identity. Retries retain the same value.
+  string event_id = 1;
+
+  // time_unix_nano is the event observation time. It is not replaced by queue,
+  // retry, or export time.
+  int64 time_unix_nano = 2;
+
+  // instance_id identifies the runtime process. It is not the occurrence ID.
+  string instance_id = 3;
+
+  // finding_id is the stable fingerprint shared by equivalent observations.
+  string finding_id = 4;
+
+  // fingerprint_version is currently 1.
+  uint32 fingerprint_version = 5;
+
+  // rule is an open vocabulary. Canonical values include sql_injection,
+  // command_injection, command_execution, ssrf, http_request_input, and
+  // path_traversal.
+  string rule = 6;
+
+  // precision describes the retained flow precision, for example exact.
+  string precision = 7;
+
+  AttackEvidence attack_evidence = 8;
+  RequestContext request = 9;
+  SinkContext sink = 10;
+  Component component = 11;
+  TraceContext trace = 12;
+  Evidence evidence = 13;
+  Coverage coverage = 14;
+}
+
+message AttackEvidence {
+  // status is one of unknown, no_evidence, or suspected.
+  string status = 1;
+
+  // reason is a bounded machine-readable explanation without raw request
+  // values.
+  string reason = 2;
+}
+
+message RequestContext {
+  string method = 1;
+  string route = 2;
+  optional int32 status_code = 3;
+  string error_type = 4;
+}
+
+message SinkContext {
+  string function = 1;
+  string role = 2;
+  string location = 3;
+  string operation = 4;
+  string path_role = 5;
+  string input_part = 6;
+}
+
+// TraceContext correlates a finding with the invocation span. A trace ID does
+// not guarantee that the backend retained the corresponding trace.
+message TraceContext {
+  // trace_id is 32 lowercase hexadecimal characters.
+  string trace_id = 1;
+
+  // span_id is 16 lowercase hexadecimal characters.
+  string span_id = 2;
+
+  // trace_flags is the W3C trace-flags byte.
+  uint32 trace_flags = 3;
+}
+
+// Evidence contains structural taint information only. It never contains raw
+// request values, SQL text, or shell scripts.
+message Evidence {
+  repeated Source sources = 1;
+  repeated Propagation propagation = 2;
+  repeated EvidenceRange ranges = 3;
+  repeated string stack = 4;
+}
+
+message Source {
+  string id = 1;
+  string type = 2;
+  string name = 3;
+  string location = 4;
+  string value_type = 5;
+
+  // value_length is the length of the observed value, not the value itself.
+  optional uint32 value_length = 6;
+}
+
+message Propagation {
+  uint32 id = 1;
+  optional uint32 parent_id = 2;
+  string source_id = 3;
+  string operation = 4;
+  string location = 5;
+}
+
+message EvidenceRange {
+  string source_id = 1;
+  uint64 start = 2;
+  optional uint64 end = 3;
+  bool exact = 4;
+
+  // unit is one of utf16_code_unit, unicode_code_point, or byte.
+  string unit = 5;
+}
+
+// Coverage describes collection and evidence quality. Consumers must honor
+// these fields and must not treat omitted evidence as proof of no taint.
+message Coverage {
+  bool evidence_sampled = 1;
+  optional string evidence_sample_reason = 2;
+
+  bool collection_complete = 3;
+  repeated string coverage_gaps = 4;
+
+  bool truncated = 5;
+  optional string truncation_reason = 6;
+}

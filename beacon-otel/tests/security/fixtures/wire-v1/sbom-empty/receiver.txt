@@ -1,0 +1,1 @@
+After sbom-single, atomically clear the inventory.

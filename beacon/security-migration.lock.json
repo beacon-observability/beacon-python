@@ -7,7 +7,7 @@
   },
   "contract": {
     "repository": "https://github.com/beacon-observability/beacon-spec",
-    "commit": "0037f5dbf0a71b85dc4596bf35fb0487117eea80",
+    "commit": "6135e24ed8a9926a58212a5ad41fd0056d5e610c",
     "schemaVersion": 2,
     "fingerprintVersion": 1,
     "schemaSha256": "e8051b48413c3a430dc2f0ea8cd4e24414bb58a6b082b2786602d98a82ab02e7",
@@ -15,6 +15,27 @@
     "exportProfile": "beacon-security-log-body-v1",
     "exportProfileSchemaSha256": "5a46ed5600234f54a81d682b1a413ffacbcc0b1b4580f70a76d608f080b187ec",
     "evidenceSchemaSha256": "e8051b48413c3a430dc2f0ea8cd4e24414bb58a6b082b2786602d98a82ab02e7",
-    "logRecordSchemaSha256": "0221a52ce3693b6c2c5a1c1d21a2c4aa29536a84586033df876f06b4854d0033"
+    "logRecordSchemaSha256": "0221a52ce3693b6c2c5a1c1d21a2c4aa29536a84586033df876f06b4854d0033",
+    "wireProfile": "beacon-security-proto-v1",
+    "protoSha256": {
+      "beacon/security/v1/common.proto": "a275f098f15b91dbd89bfe12e8eea5c2af6029d75cc71baec7be097d86326371",
+      "beacon/security/v1/export.proto": "06a95d9d8160115d31798dd063ee25eb10401c7ef10bf8e9101150b0416db358",
+      "beacon/security/v1/finding.proto": "af7bd85c5e0b28f66dfabad24a62b9473babcc7d98bd344d19a4861ee75f3a5b",
+      "beacon/security/v1/sbom.proto": "7305e38ecb407c63544982d11248df8b5e4e93e157268998011116fbfba36e6b"
+    },
+    "generatedProtoSha256": {
+      "__init__.py": "ff1a40597a2b8c07ba79789b5afca0b1709007434a0afec0cb60ce61daff0388",
+      "beacon/__init__.py": "ff1a40597a2b8c07ba79789b5afca0b1709007434a0afec0cb60ce61daff0388",
+      "beacon/security/__init__.py": "ff1a40597a2b8c07ba79789b5afca0b1709007434a0afec0cb60ce61daff0388",
+      "beacon/security/v1/__init__.py": "ff1a40597a2b8c07ba79789b5afca0b1709007434a0afec0cb60ce61daff0388",
+      "beacon/security/v1/common_pb2.py": "05fd49d9156dc70db2e00b176f90182f160b374c22decf67847d2a4eb788e5e7",
+      "beacon/security/v1/common_pb2_grpc.py": "3256ae2227d5e54a98bc92d3f3f0ff13779ef08d8b4d0b801bfb8229c5bf2be6",
+      "beacon/security/v1/export_pb2.py": "c6fd9e2a26579c1423882c562baac5f8550d49e5373cb9aaa4ca723cf40700b8",
+      "beacon/security/v1/export_pb2_grpc.py": "a8ef6c0e66e72ee3cf89c8f3af394d6f975584000049a636d6fb022c7ce63b5f",
+      "beacon/security/v1/finding_pb2.py": "694ed8bfba3be2dd2129fd07038b5f2cbb66eb6907596843e7624b03f185ec2f",
+      "beacon/security/v1/finding_pb2_grpc.py": "260db9658e150d12d05b47a2f0ecb2ec4326801e09881e6a9773dcf7244df0e0",
+      "beacon/security/v1/sbom_pb2.py": "331b713cf7728d1a2e098d98f7a475a40e19e9b81bd72d099aa5ed16e4e0452f",
+      "beacon/security/v1/sbom_pb2_grpc.py": "e3dea729875fb5af967d1c9167767f8e57a5117b686033ef951c0c81988e9f76"
+    }
   }
 }

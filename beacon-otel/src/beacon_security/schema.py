@@ -3,10 +3,25 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import re
+from collections.abc import Mapping
+from typing import Any
 
 SCHEMA_VERSION = 2
 FINGERPRINT_VERSION = 1
 PRODUCT = "io.beacon.security"
+
+
+def attack_evidence_fields(value: Any) -> dict[str, str]:
+    """Require an explicit, valid assessment at the export boundary."""
+    if not isinstance(value, Mapping):
+        raise ValueError("missing_attack_evidence")
+    status = value.get("status")
+    if status not in ("unknown", "no_evidence", "suspected"):
+        raise ValueError("invalid_attack_evidence_status")
+    reason = value.get("reason", "")
+    if not isinstance(reason, str):
+        raise ValueError("invalid_attack_evidence_reason")
+    return {"status": status, "reason": reason}
 
 
 def sink_fields(rule, role, function, location):

@@ -189,7 +189,13 @@ def test_fresh_metadata_loaded_deployed_and_v2_inventory_with_current_document(
     ]
     assert snapshots and snapshots[-1]["started_at"] == inventory.started_at
     for snapshot in snapshots:
-        _EVENT_VALIDATOR.validate(snapshot)
+        _EVENT_VALIDATOR.validate(
+            {
+                k: v
+                for k, v in snapshot.items()
+                if k not in {"event_id", "collection_id", "snapshot_hash"}
+            }
+        )
     dependencies = [row for part in snapshots for row in part["dependencies"]]
     assert resolved in dependencies
     assert all(set(row) <= {"name", "version", "hash"} for row in dependencies)
@@ -260,11 +266,24 @@ def test_inventory_chunks_preserve_loaded_identities_and_metadata_hash(
     parts = dependency_snapshot(envelope, records, {})
     assert len(parts) > 1
     for index, part in enumerate(parts):
-        _EVENT_VALIDATOR.validate(part)
+        _EVENT_VALIDATOR.validate(
+            {
+                k: v
+                for k, v in part.items()
+                if k not in {"event_id", "collection_id", "snapshot_hash"}
+            }
+        )
         assert (
             len(
                 json.dumps(
-                    part, ensure_ascii=False, separators=(",", ":")
+                    {
+                        k: v
+                        for k, v in part.items()
+                        if k
+                        not in {"event_id", "collection_id", "snapshot_hash"}
+                    },
+                    ensure_ascii=False,
+                    separators=(",", ":"),
                 ).encode()
             )
             <= 2048

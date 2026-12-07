@@ -271,6 +271,11 @@ def check_security_provenance() -> None:
         "Invalid Security contract commit",
     )
     require(
+        contract["commit"] == "6135e24ed8a9926a58212a5ad41fd0056d5e610c"
+        and contract["wireProfile"] == "beacon-security-proto-v1",
+        "Unexpected Security wire contract pin",
+    )
+    require(
         contract["schemaVersion"] == 2 and contract["fingerprintVersion"] == 1,
         "Beacon Security must use schema version 2 and fingerprint version 1",
     )
@@ -290,6 +295,7 @@ def check_security_provenance() -> None:
             "schemaVersion": str(contract["schemaVersion"]),
             "fingerprintVersion": str(contract["fingerprintVersion"]),
             "exportProfile": contract["exportProfile"],
+            "wireProfile": contract["wireProfile"],
         },
         "Packaged Security contract pin differs from migration lock",
     )
@@ -326,6 +332,29 @@ def check_security_provenance() -> None:
         == fixtures["exportProfileSchemaSha256"].read_bytes(),
         "Security log Body fixture differs from packaged schema",
     )
+    check_security_proto_artifacts(contract)
+
+
+def check_security_proto_artifacts(contract: dict) -> None:
+    for field, directory, pattern in (
+        ("protoSha256", ROOT / "beacon/proto", "*.proto"),
+        (
+            "generatedProtoSha256",
+            ROOT / "beacon-otel/src/beacon_security/proto",
+            "*.py",
+        ),
+    ):
+        expected = contract[field]
+        actual = {
+            path.relative_to(directory).as_posix(): hashlib.sha256(
+                path.read_bytes()
+            ).hexdigest()
+            for path in directory.rglob(pattern)
+        }
+        require(
+            bool(expected) and actual == expected,
+            f"Security proto artifacts differ from pinned contract: {directory}",
+        )
 
 
 def check_wheel(path: Path, version: str, baseline: tuple[str, str]) -> None:
@@ -422,6 +451,31 @@ def check_wheel(path: Path, version: str, baseline: tuple[str, str]) -> None:
             "beacon_security/log-body-v1.schema.json",
         ):
             require(packaged in wheel_files, f"Wheel is missing {packaged}")
+        contract = json.loads(
+            SECURITY_MIGRATION_FILE.read_text(encoding="utf-8")
+        )["contract"]
+        with ZipFile(path) as archive:
+            for relative, digest in contract["generatedProtoSha256"].items():
+                packaged = f"beacon_security/proto/{relative}"
+                require(
+                    packaged in wheel_files, f"Wheel is missing {packaged}"
+                )
+                require(
+                    hashlib.sha256(archive.read(packaged)).hexdigest()
+                    == digest,
+                    f"Wheel Security proto differs from pinned contract: {packaged}",
+                )
+        for package, constraint in (
+            ("protobuf", r"<7,>=6\.33\.6"),
+            ("grpcio", r"<2,>=1\.78\.0"),
+        ):
+            require(
+                any(
+                    re.fullmatch(package + r"\s*" + constraint, item)
+                    for item in requirements
+                ),
+                f"Wheel must declare the Security {package} runtime dependency",
+            )
         require(
             "beacon_security/cli.py" not in wheel_files,
             "Wheel must not publish the migration-only Security CLI",

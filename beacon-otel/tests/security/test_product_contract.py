@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from beacon_otel.version import __version__
+from export_capture import capture_delivery, capture_legacy_logs
 
 
 def test_snapshot_freezes_rows_without_blocking_collection_or_losing_updates(
@@ -476,8 +477,10 @@ def test_exporter_emits_bound_v2_evidence_and_drops_oversized_records(
     provider = LoggerProvider()
     provider.add_log_record_processor(SimpleLogRecordProcessor(logs))
     exporter = Exporter(_identity(), "source-routing", tmp_path)
-    exporter._otel_logger = provider.get_logger(
-        "io.beacon.security", __version__
+    capture_legacy_logs(
+        monkeypatch,
+        exporter,
+        provider.get_logger("io.beacon.security", __version__),
     )
     try:
         exporter.emit(_finding_event("normal"))
@@ -531,7 +534,7 @@ def test_exporter_emits_bound_v2_evidence_and_drops_oversized_records(
         provider.shutdown()
 
 
-def test_exporter_reuses_existing_otel_provider_and_bridges_enqueued_trace_context(
+def test_local_diagnostic_adapter_bridges_enqueued_trace_context(
     monkeypatch, tmp_path
 ):
     """A queued record keeps the span context after the application span closes."""
@@ -563,7 +566,7 @@ def test_exporter_reuses_existing_otel_provider_and_bridges_enqueued_trace_conte
         existing_logger = logger_provider.get_logger(
             "io.beacon.security", __version__
         )
-        assert exporter._otel_logger is existing_logger
+        capture_legacy_logs(monkeypatch, exporter, existing_logger)
 
         with tracer.start_as_current_span("product-contract") as span:
             span_context = span.get_span_context()
@@ -660,11 +663,13 @@ def test_jsonl_rotation_and_otel_failure_keep_local_evidence_fail_open(
     from beacon_security.exporter import Exporter
 
     exporter = Exporter(_identity(), "qa-profile", tmp_path)
-    monkeypatch.setattr(
-        exporter,
-        "_emit_otel",
-        lambda *_args: (_ for _ in ()).throw(RuntimeError("qa-otel-failure")),
+    from unittest.mock import Mock
+
+    transport = Mock(mode="test", status="ready")
+    transport.export_findings.side_effect = RuntimeError(
+        "qa-transport-failure"
     )
+    exporter._transport = transport
     try:
         for index in range(6):
             exporter.emit(
@@ -676,7 +681,7 @@ def test_jsonl_rotation_and_otel_failure_keep_local_evidence_fail_open(
             )
         assert exporter.flush(timeout=5.0)
         delivery = exporter.delivery()
-        assert delivery["counters"]["security.otel_api_failed"] == 6
+        assert delivery["counters"]["security.transport_failed"] == 6
         assert delivery["counters"]["beacon.security.file_written"] == 6
     finally:
         exporter.close()
@@ -696,7 +701,10 @@ def test_sbom_budget_waits_without_losing_snapshots_or_blocking_security(
     from beacon_security.exporter import Exporter
 
     _configure_exporter_env(
-        monkeypatch, tmp_path, BEACON_SECURITY_EXPORT_SBOM_EVENTS_PER_SECOND=1
+        monkeypatch,
+        tmp_path,
+        BEACON_SECURITY_EXPORT_SBOM_EVENTS_PER_SECOND=1,
+        BEACON_SECURITY_EXPORTER_BATCH_FLUSH_INTERVAL_MS=10,
     )
     exporter = Exporter(_identity(), "deferred", tmp_path)
     emitted, security_delivered = [], threading.Event()
@@ -706,7 +714,7 @@ def test_sbom_budget_waits_without_losing_snapshots_or_blocking_security(
         if event.get("occurrence_id") == "during-sbom-deferral":
             security_delivered.set()
 
-    monkeypatch.setattr(exporter, "_emit_otel", capture)
+    capture_delivery(monkeypatch, exporter, capture)
     try:
         for index in range(3):
             exporter.emit(_inventory_event(index))
@@ -1052,7 +1060,7 @@ class Provider:
         if sys.argv[1] == "blocked":
             threading.Event().wait()
         return True
-logs.get_logger_provider = lambda: Provider()
+current.exporter._transport.flush = lambda deadline: Provider().force_flush(max(1, int((deadline-__import__("time").monotonic())*1000)))
 current.exporter.ledger._runs["exit"] = {"run_id": "exit", "status": "closed", "requests": 1}
 current.exporter.ledger._runs_revision += 1
 """

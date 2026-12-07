@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package beacon.security.v1;
+
+import "beacon/security/v1/common.proto";
+
+option java_multiple_files = true;
+option java_package = "io.beacon.security.proto.v1";
+option java_outer_classname = "SbomProto";
+option go_package = "github.com/beacon-observability/beacon-spec/gen/go/beacon/security/v1;securityv1";
+option csharp_namespace = "Beacon.Security.V1";
+
+// SbomSnapshot is one part of a runtime dependency inventory collection. All
+// parts of one collection share instance_id and collection_id. Receivers
+// replace the previous inventory only after every part of the collection has
+// been received.
+message SbomSnapshot {
+  // event_id identifies this part. Retries retain the same value.
+  string event_id = 1;
+
+  // collection_id identifies one collection round across all of its parts.
+  string collection_id = 2;
+
+  // time_unix_nano is the collection time. All parts of one collection use the
+  // same value.
+  int64 time_unix_nano = 3;
+
+  // instance_id identifies the runtime process that produced the inventory.
+  string instance_id = 4;
+
+  // started_at_unix_nano is the runtime-process start time. Absence means the
+  // producer could not determine it.
+  optional int64 started_at_unix_nano = 5;
+
+  // uptime_ms is the runtime uptime in milliseconds at collection start.
+  // Absence means the producer could not determine it.
+  optional uint64 uptime_ms = 6;
+
+  // part_index and part_count are absent for a single-part snapshot. When
+  // present, they must be supplied together and part_count must be at least 2.
+  optional uint32 part_index = 7;
+  optional uint32 part_count = 8;
+
+  // dependencies is the complete dependency list for this part.
+  repeated Component dependencies = 9;
+
+  // snapshot_hash is the SHA-256 of the canonical dependency list. It is stable
+  // across equivalent snapshots and can be used for change detection.
+  string snapshot_hash = 10;
+}
