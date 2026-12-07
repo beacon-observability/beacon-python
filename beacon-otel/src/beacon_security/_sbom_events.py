@@ -1,8 +1,10 @@
 import hashlib
 import json
+import uuid
 from typing import Any
 
-from . import config, log_binding
+from . import config, log_binding, wire
+from .proto.beacon.security.v1 import export_pb2
 from .schema import event_record
 
 
@@ -70,34 +72,65 @@ def encode_dependency_snapshot(event, rows, identity):
             "uptime_ms",
         )
     }
+    envelope.update(
+        collection_id="collection-" + str(uuid.uuid4()),
+        snapshot_hash=wire.snapshot_hash(rows),
+    )
+    context = wire.export_context(identity)
+    wire_maximum = min(
+        config.limit(
+            "beacon.security.exporter.sbom.max_bytes", 4 * 1024 * 1024
+        ),
+        config.limit("beacon.security.export.sbom.bytes-per-second", 262144),
+    )
+
+    def wire_size(value: dict) -> int:
+        return export_pb2.PublishSbomRequest(
+            context=context, snapshot=wire.snapshot(value)
+        ).ByteSize()
+
+    event_id = "inventory-" + str(uuid.uuid4())
+    envelope["event_id"] = event_id
     whole = {**envelope, "dependencies": rows}
-    if len(encode(whole)) <= maximum:
+    if len(encode(whole)) <= maximum and wire_size(whole) <= wire_maximum:
         return [whole]
     split_envelope = {
         **envelope,
         "dependencies": [],
-        "part_index": 2147483647,
+        "part_index": 2147483646,
         "part_count": 2147483647,
     }
     overhead = len(encode(split_envelope))
-    if overhead > maximum:
+    wire_overhead = wire_size(split_envelope) + 16
+    if overhead > maximum or wire_overhead > wire_maximum:
         raise ValueError("dependency_snapshot_envelope_exceeds_budget")
-    chunks, size = [[]], overhead
+    chunks, size, wire_used = [[]], overhead, wire_overhead
     for row in rows:
         candidate = {**split_envelope, "dependencies": [row]}
         length = len(encode(candidate)) - overhead
-        if overhead + length > maximum:
+        # Length-delimited Component plus conservative tag/length overhead.
+        wire_length = wire.component(row).ByteSize() + 11
+        if (
+            overhead + length > maximum
+            or wire_overhead + wire_length > wire_maximum
+        ):
             raise ValueError("dependency_snapshot_item_exceeds_budget")
         chunk = chunks[-1]
-        if size + length + bool(chunk) > maximum:
+        if (
+            size + length + bool(chunk) > maximum
+            or wire_used + wire_length > wire_maximum
+        ):
             chunk = []
             chunks.append(chunk)
             size = overhead
+            wire_used = wire_overhead
         size += length + bool(chunk)
+        wire_used += wire_length
         chunk.append(row)
     return [
         {
             **envelope,
+            "event_id": "inventory-" + str(uuid.uuid4()),
             "dependencies": chunk,
             "part_index": index,
             "part_count": len(chunks),

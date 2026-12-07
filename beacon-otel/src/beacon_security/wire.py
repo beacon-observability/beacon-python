@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import platform
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -193,3 +195,23 @@ def finding_request(
     if not events or len({event.instance_id for event in events}) != 1:
         raise ValueError("finding_batch_requires_one_instance")
     return export.ExportFindingsRequest(context=context, findings=events)
+
+
+def snapshot_hash(rows: Sequence[Mapping[str, Any]]) -> str:
+    """SHA-256 of sorted canonical wire Component objects, encoded as UTF-8 JSON."""
+    objects = []
+    for row in rows:
+        item = component(row)
+        value = {"name": item.name, "version": item.version}
+        for key in ("identity_hash", "artifact_sha256"):
+            if item.HasField(key):
+                value[key] = getattr(item, key)
+        objects.append(value)
+
+    def canonical(value: Any) -> str:
+        return json.dumps(
+            value, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+        )
+
+    objects.sort(key=canonical)
+    return hashlib.sha256(canonical(objects).encode("utf-8")).hexdigest()

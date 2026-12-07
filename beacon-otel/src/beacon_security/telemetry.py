@@ -1,4 +1,4 @@
-"""The small, versioned Security payload sent through OTel Logs."""
+"""Project structural Security observations for remote and local delivery."""
 
 from __future__ import annotations
 
@@ -40,7 +40,13 @@ def project_event(event: Mapping[str, Any]) -> dict[str, Any] | None:
         result["dependencies"] = event["dependencies"]
         result["started_at"] = event["started_at"]
         result["uptime_ms"] = event["uptime_ms"]
-        for field in ("part_index", "part_count"):
+        for field in (
+            "part_index",
+            "part_count",
+            "event_id",
+            "collection_id",
+            "snapshot_hash",
+        ):
             if field in event:
                 result[field] = event[field]
         return result

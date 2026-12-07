@@ -63,7 +63,14 @@ def payload(event: Mapping[str, Any]) -> dict[str, Any]:
     return {
         key: value
         for key, value in event.items()
-        if key not in ("observed_at", "occurrence_id")
+        if key
+        not in (
+            "observed_at",
+            "occurrence_id",
+            "event_id",
+            "collection_id",
+            "snapshot_hash",
+        )
     }
 
 
