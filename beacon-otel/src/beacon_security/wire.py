@@ -13,7 +13,7 @@ from .proto.beacon.security.v1 import common_pb2 as common
 from .proto.beacon.security.v1 import export_pb2 as export
 from .proto.beacon.security.v1 import finding_pb2 as findings
 from .proto.beacon.security.v1 import sbom_pb2 as sbom
-from .schema import PRODUCT
+from .schema import PRODUCT, attack_evidence_fields
 
 
 def _fields(value: Mapping[str, Any], names: str) -> dict[str, Any]:
@@ -53,17 +53,14 @@ def finding(event: Mapping[str, Any]) -> findings.Finding:
                 "coverage_gaps truncated truncation_reason",
             )
         ),
+        attack_evidence=findings.AttackEvidence(
+            **attack_evidence_fields(event.get("attack_evidence"))
+        ),
     )
     if not result.event_id or not result.instance_id or not result.finding_id:
         raise ValueError("missing_finding_identity")
     if result.fingerprint_version != 1 or not result.rule:
         raise ValueError("invalid_finding_identity")
-    if "attack_evidence" in event:
-        result.attack_evidence.CopyFrom(
-            findings.AttackEvidence(
-                **_fields(event["attack_evidence"], "status reason")
-            )
-        )
     if event.get("request"):
         result.request.CopyFrom(
             findings.RequestContext(

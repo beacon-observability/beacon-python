@@ -79,6 +79,7 @@ jobs:
             beacon-otel/tests/security/test_proto_contract.py \
             beacon-otel/tests/security/test_wire_mapping.py \
             beacon-otel/tests/security/test_wire_vectors.py \
+            beacon-otel/tests/security/test_export_policy.py \
             beacon-otel/tests/security/test_security_http.py \
             beacon-otel/tests/security/test_security_grpc.py \
             beacon-otel/tests/security/test_security_delivery.py \

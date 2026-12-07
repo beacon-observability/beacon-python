@@ -76,11 +76,77 @@ def test_minimal_sampled_out_and_truncated_findings() -> None:
             "finding_id",
             "fingerprint_version",
             "rule",
+            "attack_evidence",
         )
     }
     result = wire.finding(minimal)
     assert result.HasField("sink") and result.HasField("coverage")
     assert not result.HasField("request") and not result.HasField("trace")
+    assert result.HasField("attack_evidence")
+
+
+@pytest.mark.parametrize("status", ["unknown", "no_evidence", "suspected"])
+def test_attack_evidence_is_required_and_preserved(status: str) -> None:
+    event = full_event()
+    event["attack_evidence"] = {"status": status, "reason": ""}
+    result = wire.finding(event)
+    decoded = type(result).FromString(result.SerializeToString())
+    assert decoded.HasField("attack_evidence")
+    assert decoded.attack_evidence.status == status
+    assert decoded.attack_evidence.reason == ""
+    assert event["attack_evidence"] == {"status": status, "reason": ""}
+
+
+def test_missing_attack_evidence_is_rejected_before_encoding() -> None:
+    event = full_event()
+    del event["attack_evidence"]
+    with pytest.raises(ValueError, match="missing_attack_evidence"):
+        wire.finding(event)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        {},
+        "unknown",
+        {"status": ""},
+        {"status": None},
+        {"status": "invalid"},
+        {"status": 1},
+        {"status": []},
+        {"status": "unknown", "reason": None},
+        {"status": "unknown", "reason": 1},
+    ],
+)
+def test_malformed_attack_evidence_is_rejected(value: object) -> None:
+    event = full_event()
+    event["attack_evidence"] = value
+    with pytest.raises(ValueError, match="attack_evidence"):
+        wire.finding(event)
+
+
+@pytest.mark.parametrize("value", [None, {}])
+def test_projection_supplies_unknown_when_analysis_is_unavailable(
+    value: object,
+) -> None:
+    event = full_event()
+    event["attack_evidence"] = value
+    projected = project_event(event)
+    assert projected is not None
+    assert projected["attack_evidence"] == {
+        "status": "unknown",
+        "reason": "analysis_unavailable",
+    }
+    assert wire.finding(projected).attack_evidence.status == "unknown"
+
+
+def test_projection_supplies_required_attack_evidence_when_absent() -> None:
+    event = full_event()
+    del event["attack_evidence"]
+    projected = project_event(event)
+    assert projected is not None
+    assert wire.finding(projected).attack_evidence.status == "unknown"
 
 
 def test_unicode_escapes_and_optional_zero_values() -> None:

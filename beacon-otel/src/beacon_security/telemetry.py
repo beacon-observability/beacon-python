@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from .schema import SCHEMA_VERSION
+from .schema import SCHEMA_VERSION, attack_evidence_fields
 
 FINDING = "beacon.security.finding"
 INVENTORY = "beacon.security.sbom.inventory"
@@ -66,14 +66,15 @@ def project_event(event: Mapping[str, Any]) -> dict[str, Any] | None:
         ),
     )
     evidence = event.get("attack_evidence")
-    result["attack_evidence"] = {
-        "status": evidence.get("status", "unknown")
-        if isinstance(evidence, Mapping)
-        else "unknown",
-        "reason": evidence.get("reason", "analysis_unavailable")
-        if isinstance(evidence, Mapping)
-        else "analysis_unavailable",
-    }
+    if evidence is None:
+        evidence = {}
+    if isinstance(evidence, Mapping):
+        evidence = {
+            "status": "unknown",
+            "reason": "analysis_unavailable",
+            **evidence,
+        }
+    result["attack_evidence"] = attack_evidence_fields(evidence)
     result["evidence_sampled"] = bool(event.get("evidence_sampled", True))
     result["collection_complete"] = bool(
         event.get(

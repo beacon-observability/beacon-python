@@ -336,6 +336,12 @@ def test_exporter_batches_and_shuts_down_independently_of_logs(
                 )
             assert exporter.flush(2)
             assert len(received) == 1 and len(received[0][2].findings) == 3
+            assert all(
+                finding.HasField("attack_evidence")
+                and finding.attack_evidence.status == "unknown"
+                and finding.attack_evidence.reason == "analysis_unavailable"
+                for finding in received[0][2].findings
+            )
             assert exporter.delivery()["counters"]["security.exported"] == 3
             assert exporter.delivery()["transport"] == "http"
             assert "otel_logs_config" not in exporter.delivery()

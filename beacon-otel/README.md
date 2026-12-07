@@ -200,6 +200,12 @@ by queue/retry time. Request, sink, trace, component and structural evidence are
 typed protobuf fields. `span_id` identifies the span active at detection. No raw
 request values, SQL or scripts are added to the wire payload.
 
+Every finding carries `attack_evidence` with an explicit `status` of `unknown`,
+`no_evidence`, or `suspected`. When analysis is unavailable, the exporter supplies
+`unknown` with reason `analysis_unavailable`. Explicit invalid statuses or
+non-string reasons are rejected locally before queue admission; the protobuf
+mapper also rejects a missing attack-evidence object or status.
+
 The normal full-evidence sample interval is 300 seconds
 (`BEACON_SECURITY_FINDINGS_SAMPLE_SECONDS`). An unsampled occurrence has
 `coverage.evidence_sampled=false` and `coverage.evidence_sample_reason=interval`

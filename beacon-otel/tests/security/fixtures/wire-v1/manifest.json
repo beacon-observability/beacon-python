@@ -81,6 +81,21 @@
       "name": "sbom-older-collection",
       "type": "beacon.security.v1.PublishSbomRequest",
       "valid": true
+    },
+    {
+      "name": "finding-missing-attack-evidence",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": false
+    },
+    {
+      "name": "finding-empty-attack-status",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": false
+    },
+    {
+      "name": "finding-invalid-attack-status",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": false
     }
   ]
 }

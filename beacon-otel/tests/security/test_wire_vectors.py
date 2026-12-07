@@ -33,6 +33,13 @@ def test_wire_vector_bytes_and_proto_json(vector: dict) -> None:
             f.HasField("sink") and f.HasField("coverage")
             for f in decoded.findings
         )
+        if vector["valid"]:
+            assert all(
+                f.HasField("attack_evidence")
+                and f.attack_evidence.status
+                in ("unknown", "no_evidence", "suspected")
+                for f in decoded.findings
+            )
     response_type = (
         export_pb2.ExportFindingsResponse
         if isinstance(decoded, export_pb2.ExportFindingsRequest)

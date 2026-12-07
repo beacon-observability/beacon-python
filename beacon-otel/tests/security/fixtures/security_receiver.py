@@ -31,6 +31,9 @@ class ReferenceReceiver:
                 and finding.fingerprint_version == 1
                 and finding.HasField("sink")
                 and finding.HasField("coverage")
+                and finding.HasField("attack_evidence")
+                and finding.attack_evidence.status
+                in ("unknown", "no_evidence", "suspected")
             )
             if (
                 finding.event_id in self.findings

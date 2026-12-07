@@ -29,6 +29,10 @@
       "finding_id": "finding-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "fingerprint_version": 1,
       "rule": "sql_injection",
+      "attack_evidence": {
+        "status": "unknown",
+        "reason": "analysis_unavailable"
+      },
       "sink": {},
       "coverage": {
         "coverage_gaps": [
