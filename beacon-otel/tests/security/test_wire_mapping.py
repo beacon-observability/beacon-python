@@ -170,8 +170,11 @@ def test_snapshot_parts_and_empty_snapshot() -> None:
         observed_at="2026-10-02T00:00:00.123456789Z",
         instance_id="process",
         dependencies=[],
-        snapshot_hash="a" * 64,
+        snapshot_hash=wire.snapshot_hash([]),
     )
+    for digest in ("", "invalid", "a" * 64):
+        with pytest.raises(ValueError, match="snapshot_hash"):
+            wire.snapshot({**event, "snapshot_hash": digest})
     result = wire.snapshot(event)
     assert result.dependencies == []
     assert not result.HasField("uptime_ms")
@@ -196,6 +199,12 @@ def test_sdk_resource_keeps_identity_and_attribute_types(monkeypatch) -> None:
         resource=Resource(
             {
                 "service.name": "sdk-service",
+                "process.command": "marker",
+                "process.command_args": ("--token", "marker"),
+                "process.command_line": "tool --token marker",
+                "process.owner": "marker",
+                "apiKey": "marker",
+                "links": ("https://example.invalid/?token=marker",),
                 "custom.int": 7,
                 "custom.bool": True,
                 "custom.double": 1.5,
@@ -207,6 +216,8 @@ def test_sdk_resource_keeps_identity_and_attribute_types(monkeypatch) -> None:
     try:
         context = wire.export_context({"service": {"service.name": "stale"}})
         attributes = {a.key: a.value for a in context.resource.attributes}
+        assert provider.resource.attributes["process.owner"] == "marker"
+        assert b"marker" not in context.SerializeToString()
         assert attributes["service.name"].string_value == "sdk-service"
         assert attributes["custom.int"].WhichOneof("value") == "int_value"
         assert attributes["custom.bool"].WhichOneof("value") == "bool_value"

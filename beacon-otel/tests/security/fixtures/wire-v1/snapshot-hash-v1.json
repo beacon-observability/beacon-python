@@ -1,0 +1,187 @@
+{
+  "algorithm": "beacon-security-snapshot-sha256-v1",
+  "vectors": [
+    {
+      "name": "empty",
+      "dependencies": [],
+      "canonical_json": "[]",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "name": "unknown-version",
+      "dependencies": [
+        {
+          "name": "b"
+        }
+      ],
+      "canonical_json": "[{\"name\":\"b\",\"version\":\"\"}]",
+      "sha256": "e73c61a43ffbe20b3180a04ab963a2b863a2404af1df46b505f56fc5fcc70b97"
+    },
+    {
+      "name": "reordered-input",
+      "dependencies": [
+        {
+          "version": "",
+          "name": "b"
+        },
+        {
+          "version": "1.0",
+          "name": "a"
+        }
+      ],
+      "canonical_json": "[{\"name\":\"a\",\"version\":\"1.0\"},{\"name\":\"b\",\"version\":\"\"}]",
+      "sha256": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9"
+    },
+    {
+      "name": "identity-and-artifact",
+      "dependencies": [
+        {
+          "name": "a",
+          "version": "1",
+          "identity_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "artifact_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      ],
+      "canonical_json": "[{\"artifact_sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"identity_hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"name\":\"a\",\"version\":\"1\"}]",
+      "sha256": "12696e343df6d4072ae42b8bb7a6c5e1fed648061b77d418d8af456ead4eb8da"
+    },
+    {
+      "name": "optional-absent",
+      "dependencies": [
+        {
+          "name": "a",
+          "version": ""
+        }
+      ],
+      "canonical_json": "[{\"name\":\"a\",\"version\":\"\"}]",
+      "sha256": "202eedaca47bafae20ee08e88dd596f9350140f7fa76aaf73f4e73f589040df5"
+    },
+    {
+      "name": "optional-present-empty",
+      "dependencies": [
+        {
+          "name": "a",
+          "version": "",
+          "identity_hash": ""
+        }
+      ],
+      "canonical_json": "[{\"identity_hash\":\"\",\"name\":\"a\",\"version\":\"\"}]",
+      "sha256": "b3dc5bfbf78dda206476a5fe1ff8b934af7923f8bfb3fe67f899cd6f17188693"
+    },
+    {
+      "name": "artifact-present-empty",
+      "dependencies": [
+        {
+          "name": "a",
+          "version": "",
+          "artifact_sha256": ""
+        }
+      ],
+      "canonical_json": "[{\"artifact_sha256\":\"\",\"name\":\"a\",\"version\":\"\"}]",
+      "sha256": "0aa23458f1f79fa885a8852e0256781a9392fbf13dc023dedbc94e500d136a38"
+    },
+    {
+      "name": "escapes-and-unicode",
+      "dependencies": [
+        {
+          "name": "\u4e2d\u6587 \"\\/\b\f\n\r\t\u0000\u0001\u001f\u2028<>&",
+          "version": "\u00e9"
+        }
+      ],
+      "canonical_json": "[{\"name\":\"\u4e2d\u6587 \\\"\\\\/\\b\\f\\n\\r\\t\\u0000\\u0001\\u001f\u2028<>&\",\"version\":\"\u00e9\"}]",
+      "sha256": "9a9ef046efe157d2b5f8f79e28902a5fd1fdd4a64270a8d0b3f226c44735c6e8"
+    },
+    {
+      "name": "utf8-not-utf16-order",
+      "dependencies": [
+        {
+          "name": "\ud800\udc00",
+          "version": "1"
+        },
+        {
+          "name": "\ue000",
+          "version": "1"
+        }
+      ],
+      "canonical_json": "[{\"name\":\"\ue000\",\"version\":\"1\"},{\"name\":\"\ud800\udc00\",\"version\":\"1\"}]",
+      "sha256": "5c4e3ff84cc61e18e8ac5610150b86ab3328e9f607ae9cb07483bed57ec30ff2"
+    },
+    {
+      "name": "no-unicode-normalization",
+      "dependencies": [
+        {
+          "name": "\u00e9",
+          "version": "1"
+        },
+        {
+          "name": "e\u0301",
+          "version": "1"
+        }
+      ],
+      "canonical_json": "[{\"name\":\"e\u0301\",\"version\":\"1\"},{\"name\":\"\u00e9\",\"version\":\"1\"}]",
+      "sha256": "21722be8a1d56c609e0d301e9de61dfb08fca73adb72f21be2abbf10fbb9a299"
+    },
+    {
+      "name": "duplicate-preserved",
+      "dependencies": [
+        {
+          "name": "a",
+          "version": "1"
+        },
+        {
+          "name": "a",
+          "version": "1"
+        }
+      ],
+      "canonical_json": "[{\"name\":\"a\",\"version\":\"1\"},{\"name\":\"a\",\"version\":\"1\"}]",
+      "sha256": "4f8eed879ab66363b4a47094929593b4517542d9ec5e6061b0a075a5c40350f0"
+    }
+  ],
+  "invalid_inputs": [
+    {
+      "name": "missing-name",
+      "dependencies": [
+        {
+          "version": "1"
+        }
+      ]
+    },
+    {
+      "name": "null-version",
+      "dependencies": [
+        {
+          "name": "a",
+          "version": null
+        }
+      ]
+    },
+    {
+      "name": "numeric-identity",
+      "dependencies": [
+        {
+          "name": "a",
+          "version": "1",
+          "identity_hash": 1
+        }
+      ]
+    },
+    {
+      "name": "unpaired-high-surrogate",
+      "dependencies": [
+        {
+          "name": "\ud800",
+          "version": "1"
+        }
+      ]
+    },
+    {
+      "name": "unpaired-low-surrogate",
+      "dependencies": [
+        {
+          "name": "\udfff",
+          "version": "1"
+        }
+      ]
+    }
+  ]
+}

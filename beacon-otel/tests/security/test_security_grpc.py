@@ -132,7 +132,12 @@ def test_grpc_shared_wire_vectors(entry: dict) -> None:
             )
             assert bool(result.failed) == (not entry["valid"])
             assert len(received) == 1
+            request.DiscardUnknownFields()
+            received[0][0].DiscardUnknownFields()
             assert received[0][0] == request
+            assert set(result.failed) == {
+                row.event_id for row in response.partial_success.rejected
+            }
             assert received[0][1]["authorization"] == "Bearer test"
             assert 0 < received[0][2] <= 2.1
         finally:
@@ -212,6 +217,25 @@ def test_grpc_partial_success_and_resource_exhaustion_splitting() -> None:
         finally:
             client.close()
     with receiver([grpc.StatusCode.RESOURCE_EXHAUSTED]) as (
+        endpoint,
+        received,
+    ):
+        client = transport(endpoint, request.context)
+        try:
+            assert not client.export_findings(
+                request.findings, time.monotonic() + 2
+            ).failed
+            assert [len(row[0].findings) for row in received] == [2, 2]
+        finally:
+            client.close()
+
+    def size_error(_request: Any, context: Any) -> None:
+        context.abort(
+            grpc.StatusCode.RESOURCE_EXHAUSTED,
+            "Received message larger than max (2048 vs. 1024)",
+        )
+
+    with receiver([size_error]) as (
         endpoint,
         received,
     ):

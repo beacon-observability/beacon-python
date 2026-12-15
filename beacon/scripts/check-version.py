@@ -271,7 +271,7 @@ def check_security_provenance() -> None:
         "Invalid Security contract commit",
     )
     require(
-        contract["commit"] == "6135e24ed8a9926a58212a5ad41fd0056d5e610c"
+        contract["commit"] == "bed177330af64af71d044e78f0533bd57c7ae4a8"
         and contract["wireProfile"] == "beacon-security-proto-v1",
         "Unexpected Security wire contract pin",
     )

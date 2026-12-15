@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import platform
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -25,6 +26,18 @@ def _fields(value: Mapping[str, Any], names: str) -> dict[str, Any]:
 
 
 def component(value: Mapping[str, Any]) -> common.Component:
+    if not value.get("name") or any(
+        not isinstance(value[key], str)
+        for key in (
+            "name",
+            "version",
+            "identity_hash",
+            "artifact_sha256",
+            "hash",
+        )
+        if key in value
+    ):
+        raise ValueError("invalid_snapshot_component")
     result = common.Component(**_fields(value, "name version artifact_sha256"))
     identity_hash = value.get("identity_hash", value.get("hash"))
     if identity_hash is not None:
@@ -131,6 +144,11 @@ def snapshot(event: Mapping[str, Any]) -> sbom.SbomSnapshot:
         and (result.part_count < 2 or result.part_index >= result.part_count)
     ):
         raise ValueError("invalid_snapshot_parts")
+    if not re.fullmatch(r"[0-9a-f]{64}", result.snapshot_hash) or (
+        not result.HasField("part_count")
+        and result.snapshot_hash != snapshot_hash(event["dependencies"])
+    ):
+        raise ValueError("invalid_snapshot_hash")
     return result
 
 
@@ -140,6 +158,8 @@ def _attribute(value: Any) -> common.AttributeValue:
     if isinstance(value, bool):
         return common.AttributeValue(bool_value=value)
     if isinstance(value, str):
+        if "://" in value and ("@" in value or "?" in value):
+            value = "[REDACTED]"
         return common.AttributeValue(string_value=value)
     if isinstance(value, int):
         return common.AttributeValue(int_value=value)
@@ -160,10 +180,18 @@ def _attribute(value: Any) -> common.AttributeValue:
     raise ValueError("unsupported_resource_attribute")
 
 
+_PRIVATE_KEY = re.compile(
+    r"^process\.(?:command|command_line|command_args|owner)$"
+    r"|api[._-]?key|authorization|password|token|secret|credential",
+    re.IGNORECASE,
+)
+
+
 def _attributes(values: Mapping[str, Any]) -> list[common.KeyValue]:
     return [
         common.KeyValue(key=key, value=_attribute(value))
         for key, value in sorted(values.items())
+        if not _PRIVATE_KEY.search(key)
     ]
 
 

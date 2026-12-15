@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from beacon_security import wire
 from beacon_security.proto.beacon.security.v1 import export_pb2 as pb
 
@@ -67,6 +69,8 @@ class ReferenceReceiver:
             and value.collection_id
             and value.instance_id
             and value.time_unix_nano > 0
+            and re.fullmatch(r"[0-9a-f]{64}", value.snapshot_hash)
+            and all(row.name for row in value.dependencies)
         ):
             return reject()
         if value.HasField("part_index") != value.HasField("part_count"):
@@ -115,10 +119,8 @@ class ReferenceReceiver:
             dependencies
         ):
             return reject()
-        if (
-            value.snapshot_hash
-            and wire.snapshot_hash(objects) != value.snapshot_hash
-        ):
+        if wire.snapshot_hash(objects) != value.snapshot_hash:
+            del parts[index]
             return reject()
         combined = type(value)()
         combined.CopyFrom(value)

@@ -1,0 +1,12 @@
+{
+  "partial_success": {
+    "rejected_events": 1,
+    "rejected": [
+      {
+        "event_id": "ev-finding-missing-coverage",
+        "code": "invalid_event",
+        "retryable": false
+      }
+    ]
+  }
+}

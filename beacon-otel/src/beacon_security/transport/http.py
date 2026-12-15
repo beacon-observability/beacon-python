@@ -221,6 +221,9 @@ class HttpProtobufTransport(RetryingTransport):
             data = response.read(1048577)
             if len(data) > 1048576:
                 raise TransportError("response_too_large")
+            # A bounded read can return a short body at EOF without IncompleteRead.
+            if response.length:
+                raise TransportError("incomplete_response")
             delay = retry_after(response.getheader("Retry-After"))
             if response.status != 200:
                 raise TransportError(

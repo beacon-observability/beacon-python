@@ -290,7 +290,7 @@ a classification, not a safety verdict.
 
 ### Independent Security exporter
 
-The pinned [wire protocol](https://github.com/beacon-observability/beacon-spec/blob/6135e24ed8a9926a58212a5ad41fd0056d5e610c/spec/security/wire-protocol.md)
+The pinned [wire protocol](https://github.com/beacon-observability/beacon-spec/blob/bed177330af64af71d044e78f0533bd57c7ae4a8/spec/security/wire-protocol.md)
 uses the same protobuf request/response messages over both transports. HTTP uses
 `application/x-protobuf` for `Content-Type` and `Accept`; gRPC exposes
 `beacon.security.v1.SecurityExportService`. Both support gzip, authentication
@@ -373,10 +373,14 @@ JSON. Local diagnostic output is independent of the remote exporter and survives
 remote failures; it is not a durable delivery queue.
 
 Generation/provenance instructions are in [`beacon/proto`](../beacon/proto/README.md).
+The Security Resource omits process command fields and the process owner.
+Credential keys are filtered and URLs containing userinfo or a query are
+redacted in the outgoing copy. The application SDK Resource stays unchanged.
+
 The committed [wire vectors](tests/security/fixtures/wire-v1/manifest.json)
 cover minimal/full/sampled/truncated/Unicode findings, invalid IDs/times, and
 single/empty/multipart/missing/duplicate/older SBOM collections. Tests check
-exact deterministic bytes, both local HTTP and gRPC servers, partial success,
+known fields and optional presence, local HTTP and gRPC servers, partial success,
 retry limits, TLS/mTLS, independent signals and bounded shutdown. A test-only
 receiver oracle verifies idempotency and atomic SBOM assembly. These are producer
 conformance tests, not a production receiver/storage implementation.

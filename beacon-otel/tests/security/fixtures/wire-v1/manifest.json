@@ -1,6 +1,5 @@
 {
   "wire_profile": "beacon-security-proto-v1",
-  "proto_revision": "6135e24ed8a9926a58212a5ad41fd0056d5e610c",
   "vectors": [
     {
       "name": "finding-minimal",
@@ -96,6 +95,91 @@
       "name": "finding-invalid-attack-status",
       "type": "beacon.security.v1.ExportFindingsRequest",
       "valid": false
+    },
+    {
+      "name": "finding-optional-zero",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true
+    },
+    {
+      "name": "finding-resource-values",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true
+    },
+    {
+      "name": "finding-unknown-field",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true,
+      "unknown_field_suffix_hex": "c2a30906667574757265"
+    },
+    {
+      "name": "finding-mixed-valid-invalid",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": false
+    },
+    {
+      "name": "finding-missing-sink",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": false
+    },
+    {
+      "name": "finding-missing-coverage",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": false
+    },
+    {
+      "name": "finding-conflicting-id",
+      "type": "beacon.security.v1.ExportFindingsRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-missing-hash",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": false
+    },
+    {
+      "name": "sbom-invalid-hash",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": false
+    },
+    {
+      "name": "sbom-newer",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-conflicting-part",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-inconsistent-part",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-unicode",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": true
+    },
+    {
+      "name": "sbom-invalid-part-count",
+      "type": "beacon.security.v1.PublishSbomRequest",
+      "valid": false
     }
-  ]
+  ],
+  "format_version": 1,
+  "seed": {
+    "repository": "https://github.com/beacon-observability/beacon-python",
+    "commit": "ecfeeb20f0476518f5dd8da0709fa866fc96f995",
+    "merged_commit": "4408eaa2a5a75e1da36f34a99401831af3e502d7",
+    "path": "beacon-otel/tests/security/fixtures/wire-v1",
+    "note": "The first 19 fixtures are copied from the merged Python implementation; additional cases define shared conformance edges."
+  },
+  "proto_sha256": {
+    "beacon/security/v1/common.proto": "192a1ec39cfc94c0816c0c50c6ae7046bdfd83ca3416b8439885d0cc0e2679a5",
+    "beacon/security/v1/export.proto": "079f77c76785663f7a23a207efbe96904fe42fb7a22fb2c7c6294fa3ec1b9984",
+    "beacon/security/v1/finding.proto": "022b58ec7257b1fbfe40b74f5be82e0a629a38ee904a0dd6f77073b928cedfce",
+    "beacon/security/v1/sbom.proto": "5a994d173c0563b93bbc86b33b838f72f945f5ea733038785aae8134b2fd9d2a"
+  }
 }

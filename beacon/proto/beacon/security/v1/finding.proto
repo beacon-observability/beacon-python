@@ -38,21 +38,25 @@ message Finding {
   // precision describes the retained flow precision, for example exact.
   string precision = 7;
 
+  // REQUIRED by the event contract. Producers with unavailable analysis send
+  // status=unknown, never an absent message or an empty status.
   AttackEvidence attack_evidence = 8;
   RequestContext request = 9;
+  // REQUIRED message presence; an empty SinkContext is valid when unknown.
   SinkContext sink = 10;
   Component component = 11;
   TraceContext trace = 12;
   Evidence evidence = 13;
+  // REQUIRED message presence, including when all scalar values are defaults.
   Coverage coverage = 14;
 }
 
 message AttackEvidence {
-  // status is one of unknown, no_evidence, or suspected.
+  // REQUIRED non-empty status: unknown, no_evidence, or suspected.
   string status = 1;
 
   // reason is a bounded machine-readable explanation without raw request
-  // values.
+  // values. Empty means unspecified and may be omitted on the proto3 wire.
   string reason = 2;
 }
 

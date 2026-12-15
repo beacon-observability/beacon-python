@@ -7,7 +7,7 @@
   },
   "contract": {
     "repository": "https://github.com/beacon-observability/beacon-spec",
-    "commit": "6135e24ed8a9926a58212a5ad41fd0056d5e610c",
+    "commit": "bed177330af64af71d044e78f0533bd57c7ae4a8",
     "schemaVersion": 2,
     "fingerprintVersion": 1,
     "schemaSha256": "e8051b48413c3a430dc2f0ea8cd4e24414bb58a6b082b2786602d98a82ab02e7",
@@ -18,10 +18,10 @@
     "logRecordSchemaSha256": "0221a52ce3693b6c2c5a1c1d21a2c4aa29536a84586033df876f06b4854d0033",
     "wireProfile": "beacon-security-proto-v1",
     "protoSha256": {
-      "beacon/security/v1/common.proto": "a275f098f15b91dbd89bfe12e8eea5c2af6029d75cc71baec7be097d86326371",
-      "beacon/security/v1/export.proto": "06a95d9d8160115d31798dd063ee25eb10401c7ef10bf8e9101150b0416db358",
-      "beacon/security/v1/finding.proto": "af7bd85c5e0b28f66dfabad24a62b9473babcc7d98bd344d19a4861ee75f3a5b",
-      "beacon/security/v1/sbom.proto": "7305e38ecb407c63544982d11248df8b5e4e93e157268998011116fbfba36e6b"
+      "beacon/security/v1/common.proto": "192a1ec39cfc94c0816c0c50c6ae7046bdfd83ca3416b8439885d0cc0e2679a5",
+      "beacon/security/v1/export.proto": "079f77c76785663f7a23a207efbe96904fe42fb7a22fb2c7c6294fa3ec1b9984",
+      "beacon/security/v1/finding.proto": "022b58ec7257b1fbfe40b74f5be82e0a629a38ee904a0dd6f77073b928cedfce",
+      "beacon/security/v1/sbom.proto": "5a994d173c0563b93bbc86b33b838f72f945f5ea733038785aae8134b2fd9d2a"
     },
     "generatedProtoSha256": {
       "__init__.py": "ff1a40597a2b8c07ba79789b5afca0b1709007434a0afec0cb60ce61daff0388",

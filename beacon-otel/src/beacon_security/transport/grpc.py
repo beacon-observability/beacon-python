@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -41,6 +42,9 @@ class GrpcTransport(RetryingTransport):
                 continue
             validate_endpoint(endpoint, grpc=True)
             url = urlsplit(endpoint)
+            target = url.netloc
+            if url.port is None:
+                target += ":443" if url.scheme == "https" else ":80"
             options = (
                 ("grpc.max_receive_message_length", 1048576),
                 (
@@ -61,10 +65,10 @@ class GrpcTransport(RetryingTransport):
                     else None,
                 )
                 channel = grpc.secure_channel(
-                    url.netloc, credentials, options=options
+                    target, credentials, options=options
                 )
             else:
-                channel = grpc.insecure_channel(url.netloc, options=options)
+                channel = grpc.insecure_channel(target, options=options)
             self._channels[signal] = channel
             self._stubs[signal] = export_pb2_grpc.SecurityExportServiceStub(
                 channel
@@ -98,10 +102,22 @@ class GrpcTransport(RetryingTransport):
                 grpc.StatusCode.RESOURCE_EXHAUSTED,
                 grpc.StatusCode.DEADLINE_EXCEEDED,
             }
+            detail = (error.details() or "").lower()
+            size_failure = (
+                code == grpc.StatusCode.RESOURCE_EXHAUSTED
+                and not re.search(
+                    r"quota|rate[ -]?limit|throttl|per[ -]?second", detail
+                )
+                and re.search(
+                    r"too_large|(?:message|payload) (?:larger than max|size exceeds|too large)",
+                    detail,
+                )
+                is not None
+            )
             raise TransportError(
                 "grpc_" + code.name.lower(),
-                retryable=retryable,
-                too_large=code == grpc.StatusCode.RESOURCE_EXHAUSTED,
+                retryable=retryable and not size_failure,
+                too_large=size_failure,
             ) from None
 
     def close(self) -> None:

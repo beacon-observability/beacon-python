@@ -1,0 +1,554 @@
+{
+  "format_version": 1,
+  "scenarios": [
+    {
+      "name": "finding-idempotency-and-conflict",
+      "steps": [
+        {
+          "request": "finding-full",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [
+              "ev-full"
+            ],
+            "inventory": null
+          }
+        },
+        {
+          "request": "finding-full",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [
+              "ev-full"
+            ],
+            "inventory": null
+          }
+        },
+        {
+          "request": "finding-conflicting-id",
+          "expect": {
+            "rejected_event_ids": [
+              "ev-full"
+            ],
+            "finding_event_ids": [
+              "ev-full"
+            ],
+            "inventory": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "finding-partial-success",
+      "steps": [
+        {
+          "request": "finding-mixed-valid-invalid",
+          "expect": {
+            "rejected_event_ids": [
+              "ev-invalid-in-partial"
+            ],
+            "finding_event_ids": [
+              "ev-valid-in-partial"
+            ],
+            "inventory": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "unknown-additive-field",
+      "steps": [
+        {
+          "request": "finding-unknown-field",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [
+              "ev-unknown-field"
+            ],
+            "inventory": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "missing-part-retains-baseline",
+      "steps": [
+        {
+          "request": "sbom-single",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-missing-part",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "out-of-order-and-duplicate-parts",
+      "steps": [
+        {
+          "request": "sbom-multipart-1",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": null
+          }
+        },
+        {
+          "request": "sbom-multipart-1",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": null
+          }
+        },
+        {
+          "request": "sbom-multipart-0",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-multipart",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-part-0",
+                "sbom-part-1"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "empty-clears-inventory",
+      "steps": [
+        {
+          "request": "sbom-single",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-empty",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-empty",
+              "dependencies": [],
+              "snapshot_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+              "event_ids": [
+                "sbom-empty"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "older-cannot-overwrite-newer",
+      "steps": [
+        {
+          "request": "sbom-newer",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-newer",
+              "dependencies": [
+                {
+                  "name": "current",
+                  "version": "2.0"
+                }
+              ],
+              "snapshot_hash": "f5e27fbc099fdde7b36512a342575c51c37e70e9698407e5b095813968c50a55",
+              "event_ids": [
+                "sbom-newer"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-older-collection",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-newer",
+              "dependencies": [
+                {
+                  "name": "current",
+                  "version": "2.0"
+                }
+              ],
+              "snapshot_hash": "f5e27fbc099fdde7b36512a342575c51c37e70e9698407e5b095813968c50a55",
+              "event_ids": [
+                "sbom-newer"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "inconsistent-part-retains-baseline",
+      "steps": [
+        {
+          "request": "sbom-single",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-multipart-0",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-inconsistent-part",
+          "expect": {
+            "rejected_event_ids": [
+              "sbom-part-1"
+            ],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-multipart-1",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-multipart",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-part-0",
+                "sbom-part-1"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "conflicting-duplicate-part",
+      "steps": [
+        {
+          "request": "sbom-single",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-multipart-0",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-conflicting-part",
+          "expect": {
+            "rejected_event_ids": [
+              "sbom-part-0"
+            ],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-multipart-1",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-multipart",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-part-0",
+                "sbom-part-1"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "invalid-hash-retains-baseline",
+      "steps": [
+        {
+          "request": "sbom-single",
+          "expect": {
+            "rejected_event_ids": [],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-invalid-hash",
+          "expect": {
+            "rejected_event_ids": [
+              "sbom-invalid-hash"
+            ],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        },
+        {
+          "request": "sbom-missing-hash",
+          "expect": {
+            "rejected_event_ids": [
+              "sbom-missing-hash"
+            ],
+            "finding_event_ids": [],
+            "inventory": {
+              "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+              "collection_id": "collection-1",
+              "dependencies": [
+                {
+                  "name": "a",
+                  "version": "1.0"
+                },
+                {
+                  "name": "b"
+                }
+              ],
+              "snapshot_hash": "9b8083e83d2432ecfc11b3acbbc1bff7ea0b53e367f76c292077d7b0ca5a10b9",
+              "event_ids": [
+                "sbom-single"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

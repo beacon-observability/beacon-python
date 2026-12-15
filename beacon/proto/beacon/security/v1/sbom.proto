@@ -44,7 +44,8 @@ message SbomSnapshot {
   // dependencies is the complete dependency list for this part.
   repeated Component dependencies = 9;
 
-  // snapshot_hash is the SHA-256 of the canonical dependency list. It is stable
-  // across equivalent snapshots and can be used for change detection.
+  // REQUIRED lowercase SHA-256 of the full canonical dependency list, including
+  // for empty inventories. See spec/security/snapshot-hash.md. Identical on all
+  // parts; excludes collection IDs, timestamps, and other export metadata.
   string snapshot_hash = 10;
 }

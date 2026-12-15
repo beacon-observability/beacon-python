@@ -47,6 +47,8 @@ message PublishSbomResponse {
 // PartialSuccess reports per-event rejections while the request itself is
 // accepted. A missing partial_success means every event was accepted.
 message PartialSuccess {
+  // Must equal rejected.size(); rejected event IDs are unique and must belong
+  // to the current request. Aggregate-only rejection counts are not sufficient.
   uint32 rejected_events = 1;
   repeated RejectedEvent rejected = 2;
   string error_message = 3;

@@ -23,7 +23,6 @@ def request(name: str) -> pb.PublishSbomRequest:
 
 
 def test_reference_receiver_finding_validity_and_idempotency() -> None:
-    receiver = ReferenceReceiver()
     manifest = json.loads((VECTORS / "manifest.json").read_text())
     for entry in manifest["vectors"]:
         if not entry["name"].startswith("finding"):
@@ -31,13 +30,19 @@ def test_reference_receiver_finding_validity_and_idempotency() -> None:
         value = pb.ExportFindingsRequest.FromString(
             (VECTORS / entry["name"] / "request.bin").read_bytes()
         )
+        receiver = ReferenceReceiver()
         first = receiver.export_findings(value)
         second = receiver.export_findings(value)
         assert bool(first.partial_success.rejected_events) == (
             not entry["valid"]
         )
         assert first == second
-    value.findings[0].event_id = "ev-full"
+    receiver = ReferenceReceiver()
+    value = pb.ExportFindingsRequest.FromString(
+        (VECTORS / "finding-full/request.bin").read_bytes()
+    )
+    receiver.export_findings(value)
+    value.findings[0].time_unix_nano += 1
     assert receiver.export_findings(value).partial_success.rejected_events == 1
 
 

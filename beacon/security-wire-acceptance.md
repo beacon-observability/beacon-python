@@ -2,8 +2,10 @@
 
 Scope: the full feature, including Phase 1, compared with commit
 `734e6c3a6a9a62f8dc838a744ff8be623c0c5f1d` (`923fa77ce^`). The protobuf contract
-remains pinned to `beacon-spec` commit `6135e24ed8a9926a58212a5ad41fd0056d5e610c`.
-Fingerprint v1 and detection rules are unchanged.
+for the original acceptance run was pinned to `beacon-spec` commit `6135e24ed8a9926a58212a5ad41fd0056d5e610c`.
+The follow-up uses the 33 requests, response expectations and scenario files from
+`bed177330af64af71d044e78f0533bd57c7ae4a8`. Historical installation and backend evidence
+remains scoped to the original build. Fingerprint v1 and detection rules are unchanged.
 
 | Issue acceptance criterion | Implementation and evidence |
 | --- | --- |
@@ -39,20 +41,14 @@ runtime-test step. Transport/codec tests also run on 3.10, where modeled-flow
 instrumentation intentionally remains disabled. Local test results do not claim
 that a remote GitHub Actions run or production backend has passed.
 
-## Shared-vector contribution
+## Shared-vector follow-up
 
-The pinned spec contains the vector plan but no binaries. The 16 Python fixtures
-have been copied byte-for-byte into an isolated spec contribution at
-`/tmp/beacon-spec-wire-vectors`, branch `codex/security-wire-v1-vectors`, commit
-`4871fd4175be03da67e95a6263de4d4df422d079`. The contribution includes an offline
-regenerator and CI drift checks. Its Python vector check and existing
-`node scripts/check.mjs` pass. No protobuf definition is changed.
-
-Publication to the configured personal fork was blocked by automatic approval
-review because that separate external destination was not explicitly authorized.
-No push/PR was created and no workaround was attempted. The user subsequently explicitly chose to keep this contribution local and not
-publish it yet. No external publication remains authorized. The Python producer
-consumes these exact files locally; upstream adoption is not claimed.
+The current fixture source is the [merged spec suite](https://github.com/beacon-observability/beacon-spec/tree/bed177330af64af71d044e78f0533bd57c7ae4a8/test-vectors/security-wire-v1).
+The Python tests exercise 33 request/response pairs, 11 valid and five invalid
+hash inputs, five partial-success cases and ten receiver state scenarios.
+Run the transport tests with `OTEL_LOGS_EXPORTER=none`. They cover truncated
+HTTP responses, bounded size retries, quota handling and Resource filtering.
+Historical results below describe the original migration.
 
 ## Standards
 

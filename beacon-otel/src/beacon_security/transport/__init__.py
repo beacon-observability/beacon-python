@@ -60,9 +60,12 @@ class Settings:
             return override or (base + path if base else "")
 
         headers = []
-        for item in config.text(prefix + "headers").split(","):
-            if not item:
-                continue
+        raw_headers = config.text(prefix + "headers")
+        for item in raw_headers.split(",") if raw_headers else ():
+            if any(ord(c) < 32 or ord(c) > 126 for c in item) or re.search(
+                r"%(?![0-9a-fA-F]{2})", item.partition("=")[2]
+            ):
+                raise ValueError("invalid_security_headers")
             key, sep, value = item.partition("=")
             key, value = key.strip().lower(), unquote(value.strip())
             if (
@@ -82,6 +85,9 @@ class Settings:
             }:
                 raise ValueError("reserved_security_header")
             headers.append((key, value))
+        timeout = config.text(prefix + "timeout_ms", "10000")
+        if not re.fullmatch("[0-9]{1,10}", timeout) or int(timeout) <= 0:
+            raise ValueError("invalid_security_timeout")
         return cls(
             mode=mode,
             findings_endpoint=endpoint(
@@ -92,7 +98,7 @@ class Settings:
             ),
             headers=tuple(headers),
             compression=compression,
-            timeout=config.limit(prefix + "timeout_ms", 10000) / 1000,
+            timeout=int(timeout) / 1000,
             max_attempts=min(
                 100, config.limit(prefix + "retry.max_attempts", 5)
             ),
@@ -290,6 +296,7 @@ class RetryingTransport:
             if not remaining:
                 break
             delay = 0.0
+            split = False
             result.attempts += 1
             try:
                 self.status = "exporting"
@@ -325,22 +332,12 @@ class RetryingTransport:
                 )
             except TransportError as error:
                 reason = error.code
-                if (
+                split = (
                     error.too_large
                     and signal == "findings"
                     and len(pending) > 1
-                    and attempt < self.settings.max_attempts
-                ):
-                    middle = len(pending) // 2
-                    for chunk in (pending[:middle], pending[middle:]):
-                        child = self._deliver(
-                            signal, chunk, deadline, attempt + 1
-                        )
-                        result.failed.update(child.failed)
-                        result.attempts += child.attempts
-                    pending = []
-                    break
-                if not error.retryable:
+                )
+                if not split and not error.retryable:
                     break
                 delay = error.retry_after
             except OSError:
@@ -354,9 +351,18 @@ class RetryingTransport:
                 self.settings.max_backoff,
                 self.settings.initial_backoff * 2 ** (attempt - 2),
             )
-            if not self._wait(
-                max(delay, random.uniform(0, backoff)), deadline
+            delay = max(delay, random.uniform(0, backoff))
+            if delay >= self._remaining(deadline) or not self._wait(
+                delay, deadline
             ):
+                break
+            if split:
+                middle = len(pending) // 2
+                for chunk in (pending[:middle], pending[middle:]):
+                    child = self._deliver(signal, chunk, deadline, attempt)
+                    result.failed.update(child.failed)
+                    result.attempts += child.attempts
+                pending = []
                 break
         result.failed.update({event.event_id: reason for event in pending})
         self.status = "error" if result.failed else "ready"

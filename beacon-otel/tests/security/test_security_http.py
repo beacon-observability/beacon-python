@@ -66,7 +66,10 @@ def receiver(
                 "Content-Type",
                 headers.pop("Content-Type", "application/x-protobuf"),
             )
-            self.send_header("Content-Length", str(len(response)))
+            self.send_header(
+                "Content-Length",
+                headers.pop("Content-Length", str(len(response))),
+            )
             for key, value in headers.items():
                 self.send_header(key, value)
             self.end_headers()
@@ -141,9 +144,12 @@ def test_http_shared_wire_vectors(entry: dict) -> None:
             assert bool(result.failed) == (not entry["valid"])
             assert len(received) == 1
             path, headers, decoded, _ = received[0]
-            assert decoded.SerializeToString(
-                deterministic=True
-            ) == request.SerializeToString(deterministic=True)
+            request.DiscardUnknownFields()
+            decoded.DiscardUnknownFields()
+            assert decoded == request
+            assert set(result.failed) == {
+                row.event_id for row in response.partial_success.rejected
+            }
             assert (
                 headers["Content-Type"]
                 == headers["Accept"]
@@ -232,9 +238,65 @@ def test_http_nonretryable_failures(status: int) -> None:
             client.close()
 
 
+@pytest.mark.parametrize("length", [0, 17])
+def test_http_empty_reply_requires_complete_framing(length: int) -> None:
+    request = vector("finding-multiple")
+    headers = {"Content-Length": str(length), "Connection": "close"}
+    with receiver([(200, b"", headers)]) as (endpoint, received):
+        client = transport(endpoint, request.context)
+        try:
+            result = client.export_findings(
+                request.findings, time.monotonic() + 2
+            )
+            assert len(received) == 1
+            assert len(result.failed) == (2 if length else 0)
+        finally:
+            client.close()
+
+
+@pytest.mark.parametrize(("attempts", "hint"), [(1, "0"), (3, "60")])
+def test_split_respects_attempts_and_server_hint(
+    attempts: int, hint: str
+) -> None:
+    request = vector("finding-multiple")
+    with receiver([(413, b"", {"Retry-After": hint})]) as (endpoint, received):
+        client = transport(endpoint, request.context, max_attempts=attempts)
+        try:
+            result = client.export_findings(
+                request.findings, time.monotonic() + 0.6
+            )
+            assert len(received) == 1
+            assert len(result.failed) == 2
+        finally:
+            client.close()
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("HEADERS", "a=test,,b=test"),
+        ("HEADERS", "a=test\r\n"),
+        ("HEADERS", "a=test%0D"),
+        ("HEADERS", "a=test%xx"),
+        ("TIMEOUT_MS", "not-a-number"),
+        ("TIMEOUT_MS", "0"),
+    ],
+)
+def test_bad_settings_fail_closed(
+    monkeypatch: pytest.MonkeyPatch, key: str, value: str
+) -> None:
+    monkeypatch.setenv("BEACON_SECURITY_EXPORTER_MODE", "http")
+    monkeypatch.setenv(f"BEACON_SECURITY_EXPORTER_{key}", value)
+    with pytest.raises(ValueError, match="invalid_security"):
+        Settings.load()
+
+
 def test_oversized_response_splits_only_findings_and_preserves_ids() -> None:
     request = vector("finding-multiple")
-    with receiver([(413, b"", {})]) as (endpoint, received):
+    with receiver([(413, b"", {"Retry-After": "0.03"})]) as (
+        endpoint,
+        received,
+    ):
         client = transport(endpoint, request.context)
         try:
             result = client.export_findings(
@@ -242,6 +304,7 @@ def test_oversized_response_splits_only_findings_and_preserves_ids() -> None:
             )
             assert not result.failed
             assert [len(row[2].findings) for row in received] == [2, 1, 1]
+            assert received[1][3] - received[0][3] >= 0.025
             assert received[1][2].findings[0] == request.findings[0]
             assert received[2][2].findings[0] == request.findings[1]
         finally:

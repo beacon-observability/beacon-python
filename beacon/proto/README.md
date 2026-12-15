@@ -1,7 +1,7 @@
 # Beacon Security protobuf sources
 
 The files under `beacon/security/v1/` are copied byte for byte from
-[`beacon-spec` at `6135e24ed8a9926a58212a5ad41fd0056d5e610c`](https://github.com/beacon-observability/beacon-spec/tree/6135e24ed8a9926a58212a5ad41fd0056d5e610c/proto/beacon/security/v1).
+[`beacon-spec` at `bed177330af64af71d044e78f0533bd57c7ae4a8`](https://github.com/beacon-observability/beacon-spec/tree/bed177330af64af71d044e78f0533bd57c7ae4a8/proto/beacon/security/v1).
 They are the source of truth for the generated Python bindings. Their SHA-256
 digests and the generated artifact digests are recorded in
 `beacon/security-migration.lock.json`; the packaged pin includes

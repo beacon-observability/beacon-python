@@ -1,0 +1,39 @@
+{
+  "context": {
+    "producer": {
+      "language": "python",
+      "language_version": "3.14.0",
+      "implementation": "beacon-otel",
+      "implementation_version": "1.5.0"
+    },
+    "resource": {
+      "attributes": [
+        {
+          "key": "service.name",
+          "value": {
+            "string_value": "orders"
+          }
+        }
+      ]
+    },
+    "scope": {
+      "name": "io.beacon.security",
+      "version": "1.5.0"
+    }
+  },
+  "findings": [
+    {
+      "event_id": "ev-finding-missing-coverage",
+      "time_unix_nano": "1790899200000000000",
+      "instance_id": "233cf30d-c73b-4365-b052-0e7159ee6268",
+      "finding_id": "finding-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fingerprint_version": 1,
+      "rule": "sql_injection",
+      "attack_evidence": {
+        "status": "unknown",
+        "reason": "analysis_unavailable"
+      },
+      "sink": {}
+    }
+  ]
+}

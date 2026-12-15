@@ -13,6 +13,8 @@ option csharp_namespace = "Beacon.Security.V1";
 // process, service, and runtime.
 message ExportContext {
   ProducerInfo producer = 1;
+  // REQUIRED by the request contract. SDK service identity stays in Resource;
+  // producer implementation metadata must not replace the observed service.
   Resource resource = 2;
   InstrumentationScope scope = 3;
 }
@@ -52,6 +54,7 @@ message KeyValue {
 }
 
 message AttributeValue {
+  // An unset oneof is an empty value, not permission to remove its array slot.
   oneof value {
     string string_value = 1;
     bool bool_value = 2;
@@ -76,6 +79,7 @@ message KeyValueList {
 // present, is the digest of the actual observed artifact and is not a synthetic
 // metadata digest.
 message Component {
+  // Dependency names are non-empty. Unknown versions use the empty string.
   string name = 1;
   string version = 2;
   optional string identity_hash = 3;
