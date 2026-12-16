@@ -58,6 +58,7 @@ def main() -> None:
         subprocess.check_output(["beacon", "--version"], text=True).strip()
         == f"Beacon Python {version}"
     )
+    wire = tuple(map(int, version.split("."))) >= (1, 5, 1)
     received = []
 
     class Receiver(BaseHTTPRequestHandler):
@@ -72,6 +73,9 @@ def main() -> None:
                 (self.path, self.headers.get("Content-Type", ""), body)
             )
             self.send_response(200)
+            if self.path == "/v1/security/sbom/snapshots":
+                self.send_header("Content-Type", "application/x-protobuf")
+                self.send_header("Content-Length", "0")
             self.end_headers()
 
         def log_message(self, *args: object) -> None:
@@ -94,7 +98,9 @@ def main() -> None:
                     "OTEL_EXPORTER_OTLP_ENDPOINT": endpoint,
                     "OTEL_TRACES_EXPORTER": "otlp",
                     "OTEL_METRICS_EXPORTER": "none",
-                    "OTEL_LOGS_EXPORTER": "otlp" if enabled else "none",
+                    "OTEL_LOGS_EXPORTER": "otlp"
+                    if enabled and not wire
+                    else "none",
                     "OTEL_BSP_SCHEDULE_DELAY": "100",
                     "OTEL_BLRP_SCHEDULE_DELAY": "100",
                     "OTEL_PROFILING_EXPORT_INTERVAL": "1",
@@ -121,8 +127,21 @@ def main() -> None:
                         BEACON_SECURITY_ENABLED="true",
                         OTEL_PROFILING_ENABLED="true",
                     )
+                    if wire:
+                        env.update(
+                            BEACON_SECURITY_EXPORTER_MODE="http",
+                            BEACON_SECURITY_EXPORTER_ENDPOINT=endpoint,
+                            BEACON_SECURITY_EXPORTER_COMPRESSION="none",
+                            BEACON_SECURITY_EXPORTER_BATCH_FLUSH_INTERVAL_MS="100",
+                        )
                 result = subprocess.run(
-                    ["beacon", "python", str(HERE / "fixture.py"), endpoint],
+                    [
+                        "beacon",
+                        "python",
+                        str(HERE / "fixture.py"),
+                        endpoint,
+                        "15" if enabled else "4",
+                    ],
                     cwd=scratch,
                     env=env,
                     text=True,
@@ -170,21 +189,40 @@ def main() -> None:
                         and b'filename="auto.pprof"' in body
                         for kind, body in profiles
                     ), result.stderr
-                    records = [
-                        record
-                        for body in logs
-                        for resource in ExportLogsServiceRequest.FromString(
-                            body
-                        ).resource_logs
-                        for scope in resource.scope_logs
-                        for record in scope.log_records
-                    ]
-                    assert any(
-                        "beacon.security.sbom.inventory" in str(record)
-                        for record in records
-                    ), result.stderr
+                    if wire:
+                        # Older public wheels do not include these bindings.
+                        proto = importlib.import_module(
+                            "beacon_security.proto.beacon.security.v1.export_pb2"
+                        )
+                        assert not logs
+                        assert any(
+                            proto.PublishSbomRequest.FromString(
+                                body
+                            ).snapshot.collection_id
+                            for path, kind, body in received
+                            if path == "/v1/security/sbom/snapshots"
+                            and kind == "application/x-protobuf"
+                        ), result.stderr
+                    else:
+                        records = [
+                            record
+                            for body in logs
+                            for resource in ExportLogsServiceRequest.FromString(
+                                body
+                            ).resource_logs
+                            for scope in resource.scope_logs
+                            for record in scope.log_records
+                        ]
+                        assert any(
+                            "beacon.security.sbom.inventory" in str(record)
+                            for record in records
+                        ), result.stderr
                 else:
                     assert not profiles and not logs
+                    assert not any(
+                        path.startswith("/v1/security/")
+                        for path, _, _ in received
+                    )
                 assert not Path(scratch, "security-output").exists()
                 print(
                     f"PASS: Beacon {version}; {platform.machine()}; correlated OTLP trace; "
