@@ -40,6 +40,7 @@ def instrument(
     provider: trace.TracerProvider,
     mode: str = "full",
     driver: str = "pymysql",
+    service: str = "orders",
 ) -> Any:
     class Tracer(dbapi.CursorTracer[dbapi.CursorT]):
         pass
@@ -47,7 +48,7 @@ def instrument(
     _dbapi._install(
         SimpleNamespace(CursorTracer=Tracer),
         dbm.Config(mode),
-        {SERVICE_NAME: "orders"},
+        {SERVICE_NAME: service},
         {"mysql": "orders-db"},
     )
     monkeypatch.setattr(dbapi, "CursorTracer", Tracer)
@@ -160,6 +161,50 @@ def test_batch(
     assert ("service.name" in wire) == prepared
     assert "traceparent" not in wire and "private" not in wire
     assert values is params
+
+
+@pytest.mark.parametrize("mode", ["disabled", "service", "full"])
+@pytest.mark.parametrize(
+    "style", ["positional", "keyword_params", "all_keywords"]
+)
+def test_psycopg_batch_encoding(
+    monkeypatch: pytest.MonkeyPatch, mode: str, style: str
+) -> None:
+    provider = TracerProvider()
+    exporter = InMemorySpanExporter()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    cursor = instrument(monkeypatch, provider, mode, "psycopg", "Test café")
+    sql = "SELECT %(v)s, current_query()"
+    params = iter([{"v": 42}])
+
+    def executemany(*args: Any, **kwargs: Any) -> str:
+        assert kwargs.pop("returning") is True
+        assert (
+            len(args)
+            == {"positional": 2, "keyword_params": 1, "all_keywords": 0}[style]
+        )
+        assert (args[1] if len(args) == 2 else kwargs["params_seq"]) is params
+        return args[0] if args else kwargs["query"]
+
+    monkeypatch.setattr(cursor.__wrapped__, "executemany", executemany)
+    if style == "positional":
+        wire = cursor.executemany(sql, params, returning=True)
+    elif style == "keyword_params":
+        wire = cursor.executemany(sql, params_seq=params, returning=True)
+    else:
+        wire = cursor.executemany(query=sql, params_seq=params, returning=True)
+    assert list(params) == [{"v": 42}]
+    prefix = (
+        ""
+        if mode == "disabled"
+        else "/*db.system.name='postgresql',service.name='Test%%20caf%%C3%%A9'*/ "
+    )
+    assert wire == prefix + sql
+    (span,) = exporter.get_finished_spans()
+    # OTel 0.66b2 only reads positional SQL, even with DBM disabled.
+    if style != "all_keywords":
+        assert span.attributes["db.statement"] == sql
+    assert "service.name=" not in str(span.attributes)
 
 
 def test_service_mode(monkeypatch: pytest.MonkeyPatch) -> None:

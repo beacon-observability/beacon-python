@@ -86,11 +86,16 @@ def _rewrite(
             span.set_attribute(dbm.ALIAS, alias)
 
     prepared = batch or _prepared(driver, cursor, kwargs)
-    params = (
-        args[1]
-        if len(args) > 1
-        else kwargs.get("params", kwargs.get("vars", kwargs.get("args")))
-    )
+    # Psycopg parses percent placeholders for each prepared batch. Check
+    # the keyword without consuming the caller's parameter iterable.
+    if len(args) > 1:
+        params = args[1]
+    elif batch:
+        params = kwargs.get(
+            "params_seq" if driver == "psycopg" else "seq_params"
+        )
+    else:
+        params = kwargs.get("params", kwargs.get("vars", kwargs.get("args")))
     statement = dbm.inject(
         config,
         args[0],
