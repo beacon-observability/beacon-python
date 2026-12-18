@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 
+from beacon_otel import _dbapi
+
 from opentelemetry.environment_variables import (
     OTEL_LOGS_EXPORTER,
     OTEL_METRICS_EXPORTER,
@@ -16,6 +18,10 @@ from opentelemetry.sdk.environment_variables import OTEL_EXPORTER_OTLP_PROTOCOL
 
 class BeaconConfigurator(_OTelSDKConfigurator):
     """Configure the OTel SDK using its standard environment variables."""
+
+    def _configure(self, **kwargs: object) -> None:
+        super()._configure(**kwargs)
+        _dbapi.configure()
 
 
 class BeaconDistro(BaseDistro):
