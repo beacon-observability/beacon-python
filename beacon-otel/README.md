@@ -68,6 +68,89 @@ Optional dependencies install only the corresponding auto-instrumentation plugin
 
 By default, `beacon` selects the Beacon OpenTelemetry distro and configurator and uses the standard `OTEL_*` environment variables. Explicitly configured `OTEL_PYTHON_DISTRO` or `OTEL_PYTHON_CONFIGURATOR` values are not overwritten. Profiling is disabled by default; see the [profiling documentation](../sdk-extension/beacon-profiling/README.rst) to enable it.
 
+## Database monitoring (DBM) SQL comments
+
+This development checkout implements the [Beacon DBM contract](https://github.com/beacon-observability/beacon-spec/blob/96826568a93065c906321b1726124d141a2bcf5f/spec/trace-dbm-context-propagation.md).
+Install the matching driver extra from the checkout alongside your application driver.
+For example, run a PostgreSQL application with the Beacon configurator:
+
+```bash
+pip install './beacon-otel[psycopg2]' psycopg2-binary
+export OTEL_SERVICE_NAME=orders
+export OTEL_RESOURCE_ATTRIBUTES='service.version=1.0,deployment.environment.name=prod'
+export BEACON_DBM_PROPAGATION_MODE=full
+export BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT=false
+beacon python app.py
+```
+
+The configurator reads both settings and caches Resource identity at startup.
+Restart after changes. Blank values use defaults. Invalid nonblank values
+produce one warning without values and default independently.
+
+- `BEACON_DBM_PROPAGATION_MODE` defaults to `disabled`. Set it to `disabled`
+  and restart to remove Beacon rewriting. An explicit mode takes precedence
+  over SQLCommenter on the supported DB-API and SQLAlchemy paths.
+- `service` adds available `db.namespace`, `db.system.alias`, `db.system.name`,
+  `deployment.environment.name`, `server.address`, `service.name` and
+  `service.version`. Optional component mapping such as
+  `BEACON_SERVICE_MAPPING=postgresql=orders-db,mysql=catalog-db` also sets
+  `db.system.alias` on recording driver spans for these operations.
+- `full` adds the database CLIENT span's W3C `traceparent` for direct
+  executions, including unsampled spans with their actual flags. Unsampled
+  traces may be unavailable downstream. Prepared SQL and calls without a
+  valid database span retain static attribution only. No execution-level
+  correlation is implied when `traceparent` is absent.
+- `BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT` defaults to `false`. Set it to
+  `true` for routers that need the first keyword intact. Beacon normally
+  prepends, appends for CALL, MySQL escape calls and PostgreSQL optimizer
+  hints, and skips PostgreSQL escape calls, existing boundary markers and
+  unsafe append positions such as unterminated line comments.
+
+Comments are visible in server logs, slow logs, process views and statement
+digest tables. Use non-sensitive metadata. Only the allowlisted fields enter
+the comment. The driver receives the original bind arguments, and span SQL
+attributes retain the original template. Parameter capture remains independent
+and off by default. DBM issues no additional database calls.
+
+### Verified synchronous paths
+
+Tested on CPython 3.12.3 with OpenTelemetry Contrib 0.66b2. Versions below
+identify the tested combinations. Other versions have not been certified.
+
+| Server | Extra and driver | Verified behavior |
+| --- | --- | --- |
+| PostgreSQL 16.15 | `psycopg2` psycopg2-binary 2.9.13 | Direct execute |
+| PostgreSQL 16.15 | `psycopg` psycopg 3.3.10, psycopg-pool 3.3.4 | Direct with `prepare=False`, pooled explicit prepare |
+| MySQL 8.4.9 | `pymysql` PyMySQL 1.2.4 | Direct execute |
+| MySQL 8.4.9 | `mysqlclient` mysqlclient 2.3.2 | Direct execute |
+| MySQL 8.4.9 | `mysql` mysql-connector-python 26.10.0 (pure Python) | Direct and prepared cursors |
+| MariaDB 10.11.7 | `pymysql` PyMySQL 1.2.4 | Direct execute, MariaDB identified from the handshake |
+
+Psycopg 3 also uses static comments when automatic preparation is possible
+(the default). With `prepare_threshold=None`, ordinary executions are direct.
+Explicit SQL PREPARE and prepared batches retain static comments. SQLAlchemy
+requires the underlying driver instrumentation. Async drivers, other engines,
+binary or composable SQL, callproc and ordinary batches are outside this
+matrix. The shared formatter only allows dynamic IDs for the three listed
+systems, protecting Oracle, SQL Server and unverified engines.
+
+### Reproducing DBM checks
+
+Run `python -m pytest -q beacon-otel/tests/dbm` with the DB-API extra for
+the pinned vectors and driver boundary tests. For the live checks install
+all drivers and extras in the table, then set `DBM_TEST_POSTGRES`,
+`DBM_TEST_MYSQL` and `DBM_TEST_MARIADB` to JSON objects of driver connection
+arguments for disposable databases (use `dbname` for PostgreSQL). The script
+reads the current server query and checks a one-connection pool across two
+request traces.
+
+```bash
+OTEL_SERVICE_NAME='Test café' OTEL_SEMCONV_STABILITY_OPT_IN=database/dup \
+OTEL_TRACES_EXPORTER=none OTEL_LOGS_EXPORTER=none OTEL_METRICS_EXPORTER=none \
+BEACON_DBM_PROPAGATION_MODE=full BEACON_DBM_ALWAYS_APPEND_SQL_COMMENT=false \
+beacon python beacon-otel/tests/dbm/live.py
+```
+
 ## Beacon Security
 
 Beacon Python `1.1.0` includes opt-in Beacon Security in the same `beacon-otel`
