@@ -70,12 +70,12 @@ By default, `beacon` selects the Beacon OpenTelemetry distro and configurator an
 
 ## Database monitoring (DBM) SQL comments
 
-This development checkout implements the [Beacon DBM contract](https://github.com/beacon-observability/beacon-spec/blob/96826568a93065c906321b1726124d141a2bcf5f/spec/trace-dbm-context-propagation.md).
-Install the matching driver extra from the checkout alongside your application driver.
+Beacon Python 1.5.2 implements the [Beacon DBM contract](https://github.com/beacon-observability/beacon-spec/blob/96826568a93065c906321b1726124d141a2bcf5f/spec/trace-dbm-context-propagation.md).
+Install the matching driver extra alongside your application driver.
 For example, run a PostgreSQL application with the Beacon configurator:
 
 ```bash
-pip install './beacon-otel[psycopg2]' psycopg2-binary
+pip install 'beacon-otel[psycopg2]==1.5.2' psycopg2-binary
 export OTEL_SERVICE_NAME=orders
 export OTEL_RESOURCE_ATTRIBUTES='service.version=1.0,deployment.environment.name=prod'
 export BEACON_DBM_PROPAGATION_MODE=full
