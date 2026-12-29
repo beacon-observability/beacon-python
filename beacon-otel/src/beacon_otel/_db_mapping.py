@@ -15,12 +15,16 @@ from opentelemetry.sdk.trace import Span, SpanProcessor
 from opentelemetry.semconv._incubating.attributes.db_attributes import (
     DB_SYSTEM,
 )
+from opentelemetry.semconv._incubating.attributes.rpc_attributes import (
+    RPC_SERVICE,
+)
 from opentelemetry.semconv.attributes.db_attributes import DB_SYSTEM_NAME
 from opentelemetry.trace import SpanKind
 
 LOG = logging.getLogger(__name__)
 ALIAS = "db.system.alias"
 Attributes = Mapping[str, object]
+_DYNAMODB_SCOPE = "opentelemetry.instrumentation.botocore.dynamodb"
 _SCOPES = frozenset(
     f"opentelemetry.instrumentation.{name}"
     for name in (
@@ -120,11 +124,10 @@ class AliasProcessor(SpanProcessor):
         self, span: Span, parent_context: Context | None = None
     ) -> None:
         scope = span.instrumentation_scope
-        if (
-            span.kind is not SpanKind.CLIENT
-            or not scope
-            or scope.name not in _SCOPES
-        ):
+        if span.kind is not SpanKind.CLIENT or not scope:
+            return
+        dynamodb = scope.name == _DYNAMODB_SCOPE
+        if not dynamodb and scope.name not in _SCOPES:
             return
 
         # SDK 1.45.2 sets _end_time and freezes attributes before _on_ending.
@@ -143,8 +146,11 @@ class AliasProcessor(SpanProcessor):
                 target, original = pending
                 pending = None
             try:
-                if target.is_recording():
-                    alias = resolve(self._mapping, target.attributes or {})
+                attrs = target.attributes or {}
+                if target.is_recording() and (
+                    not dynamodb or attrs.get(RPC_SERVICE) == "DynamoDB"
+                ):
+                    alias = resolve(self._mapping, attrs)
                     if alias:
                         target.set_attribute(ALIAS, alias)
             except Exception:

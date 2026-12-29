@@ -102,7 +102,15 @@ names below have the prefix `opentelemetry.instrumentation.`:
 | --- | --- |
 | DB-API and SQL drivers | `dbapi`, `aiopg`, `aiopg.wrappers`, `asyncpg`, `mysql`, `mysqlclient`, `psycopg`, `psycopg2`, `pymssql`, `pymysql`, `sqlite3` |
 | ORM | `sqlalchemy`, `tortoiseorm` |
+| Amazon DynamoDB | `botocore.dynamodb` with `rpc.service=DynamoDB` |
 | Other databases and caches | `cassandra`, `pymemcache`, `pymongo`, `redis` |
+
+For DynamoDB, install the `botocore` extra and set, for example,
+`BEACON_SERVICE_MAPPING=aws.dynamodb=orders-db`. Botocore 1.x emits the
+legacy `dynamodb` system through the Contrib 0.66b2 extension. Offline
+Stubber tests with botocore 1.45.9 cover DynamoDB and exclude S3 even
+when an application adds a database attribute. The generic botocore
+scope and other AWS services are excluded.
 
 Other scope names (including custom DB-API names), non-client spans and
 spans without system attributes are excluded. Scope matching uses the name.
@@ -116,7 +124,7 @@ from the repository root with four distinct private loopback ports. Both
 PostgreSQL instances must accept local connections to the postgres database
 as postgres, and both Redis instances must accept PING. The fixture supplies
 a test peer rule for the first port of each pair. It compares exported spans
-with mapping off and on and checks SQL via `current_query()`. Other scopes
+with mapping off and on and checks SQL via `current_query()`. Remaining scopes
 are covered at the SDK span boundary.
 
 ## Database monitoring (DBM) SQL comments

@@ -149,3 +149,21 @@ def test_enrichment_failure_still_exports(
     monkeypatch.setattr(mapping, "resolve", fail)
     attrs = {"db.system": "postgresql"}
     assert export("postgres=Orders", attrs) == attrs
+
+
+@pytest.mark.parametrize(
+    "scope, service",
+    [
+        ("botocore", "DynamoDB"),
+        ("botocore.dynamodb", "S3"),
+        ("botocore.dynamodb.extra", "DynamoDB"),
+    ],
+)
+def test_unrelated_aws_spans(scope: str, service: str) -> None:
+    attrs = {"rpc.service": service, "db.system": "dynamodb"}
+    assert (
+        export(
+            "dynamodb=Orders", attrs, "opentelemetry.instrumentation." + scope
+        )
+        == attrs
+    )

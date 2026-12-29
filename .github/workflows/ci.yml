@@ -62,7 +62,7 @@ jobs:
         run: |
           uv venv .beacon-test-env
           beacon_wheels=(dist/beacon_otel-*.whl)
-          uv pip install --python .beacon-test-env/bin/python --find-links dist "${beacon_wheels[0]}[all,profiling]" pytest jsonschema
+          uv pip install --python .beacon-test-env/bin/python --find-links dist "${beacon_wheels[0]}[all,profiling]" pytest jsonschema 'botocore~=1.0'
           uv pip install --python .beacon-test-env/bin/python --reinstall --no-deps --no-cache \
             dist/beacon_otel-*.whl dist/beacon_profiling-*.whl
           uv pip check --python .beacon-test-env/bin/python
