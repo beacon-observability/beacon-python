@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 import re
 import weakref
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from threading import Lock
 
 from beacon_otel._sql import WS
 
@@ -128,24 +129,35 @@ class AliasProcessor(SpanProcessor):
 
         # SDK 1.45.2 sets _end_time and freezes attributes before _on_ending.
         # Wrap just this recording span, leaving the SDK class and exporters alone.
-        original = span.end
         inherited = "end" not in vars(span)
+        pending: tuple[Span, Callable[..., None]] | None = (span, span.end)
+        lock = Lock()
 
         def end(end_time: int | None = None) -> None:
-            if span.end is wrapper():
-                if inherited:
-                    del span.end
-                else:
-                    span.end = original
+            # Only the first caller owns the span and its timestamp. Do not
+            # hold the lock across enrichment or reentrant SDK callbacks.
+            nonlocal pending
+            with lock:
+                if pending is None:
+                    return
+                target, original = pending
+                pending = None
             try:
-                if span.is_recording():
-                    alias = resolve(self._mapping, span.attributes or {})
+                if target.is_recording():
+                    alias = resolve(self._mapping, target.attributes or {})
                     if alias:
-                        span.set_attribute(ALIAS, alias)
+                        target.set_attribute(ALIAS, alias)
             except Exception:
                 # An enrichment failure must never suppress the SDK's end.
                 LOG.debug("Could not set database component alias")
-            original(end_time=end_time)
+            try:
+                original(end_time=end_time)
+            finally:
+                if target.end is wrapper():
+                    if inherited:
+                        del target.end
+                    else:
+                        target.end = original
 
         # Avoid retaining the finished span through a self-referencing closure.
         wrapper = weakref.ref(end)
