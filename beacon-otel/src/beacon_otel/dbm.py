@@ -4,10 +4,17 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass
 from urllib.parse import quote
 
+from beacon_otel import _db_mapping
+from beacon_otel._db_mapping import (
+    ALIAS,
+    ASCII_LOWER,
+    Attributes,
+    first,
+    normalize,
+)
 from beacon_otel._sql import MYSQL, SQL_SERVER, WS, Boundaries, scan
 
 from opentelemetry.semconv._incubating.attributes.db_attributes import (
@@ -29,9 +36,8 @@ from opentelemetry.semconv.attributes.service_attributes import (
 )
 
 LOG = logging.getLogger(__name__)
-ALIAS = "db.system.alias"
+aliases = _db_mapping.aliases
 DIRECT_SYSTEMS = {"postgresql", *MYSQL}
-Attributes = Mapping[str, object]
 _KEYS = (
     DB_NAMESPACE,
     ALIAS,
@@ -45,65 +51,6 @@ _KEYS = (
 _TRACEPARENT = re.compile(
     r"00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-[0-9a-f]{2}"
 )
-_LOWER = str.maketrans(
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"
-)
-# beacon-spec trace-db-service-mapping.json at 96826568.
-_SYSTEMS = {
-    "adabas": "softwareag.adabas",
-    "cosmosdb": "azure.cosmosdb",
-    "db2": "ibm.db2",
-    "dynamodb": "aws.dynamodb",
-    "firebird": "firebirdsql",
-    "h2": "h2database",
-    "hanadb": "sap.hana",
-    "informix": "ibm.informix",
-    "ingres": "actian.ingres",
-    "intersystems_cache": "intersystems.cache",
-    "maxdb": "sap.maxdb",
-    "mssql": "microsoft.sql_server",
-    "netezza": "ibm.netezza",
-    "oracle": "oracle.db",
-    "postgres": "postgresql",
-    "redshift": "aws.redshift",
-    "spanner": "gcp.spanner",
-}
-
-
-def first(attrs: Attributes, *keys: str) -> str:
-    for key in keys:
-        value = attrs.get(key)
-        if isinstance(value, str) and value.strip(WS):
-            return value
-    return ""
-
-
-def normalize(raw: str) -> str:
-    value = raw.strip(WS).translate(_LOWER)
-    return _SYSTEMS.get(value, value)
-
-
-def aliases(raw: str) -> dict[str, str]:
-    result = {}
-    conflicts = set()
-    invalid = False
-    for entry in raw.split(","):
-        if not entry.strip(WS):
-            continue
-        key, _, value = entry.partition("=")
-        key = normalize(key)
-        value = value.strip(WS)
-        if (
-            not re.fullmatch("[a-z][a-z0-9._-]*", key)
-            or not value
-            or re.search(r"[=\x00-\x1f\x7f]", value)
-        ):
-            invalid = True
-        elif result.setdefault(key, value) != value:
-            conflicts.add(key)
-    if invalid or conflicts:
-        LOG.warning("Ignoring invalid or conflicting Beacon database mappings")
-    return {k: v for k, v in result.items() if k not in conflicts}
 
 
 @dataclass(frozen=True)
@@ -117,7 +64,7 @@ def parse(env: Attributes, properties: Attributes | None = None) -> Config:
         return (
             (first(properties or {}, prop) or first(env, key))
             .strip(WS)
-            .translate(_LOWER)
+            .translate(ASCII_LOWER)
         )
 
     mode = (

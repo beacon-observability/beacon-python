@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Apply `BEACON_SERVICE_MAPPING` to supported database client spans even when DBM SQL comments are disabled.
+
 ## 1.2.4 (2026-11-02)
 
 - Exclude `no_evidence` Security findings from event export by default. Set

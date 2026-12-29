@@ -68,6 +68,57 @@ Optional dependencies install only the corresponding auto-instrumentation plugin
 
 By default, `beacon` selects the Beacon OpenTelemetry distro and configurator and uses the standard `OTEL_*` environment variables. Explicitly configured `OTEL_PYTHON_DISTRO` or `OTEL_PYTHON_CONFIGURATOR` values are not overwritten. Profiling is disabled by default; see the [profiling documentation](../sdk-extension/beacon-profiling/README.rst) to enable it.
 
+## Database component aliases
+
+Set `BEACON_SERVICE_MAPPING` before starting the Beacon configurator. Restart
+to change the mapping. SQL comments can stay disabled.
+
+```bash
+export BEACON_SERVICE_MAPPING='postgres=Orders DB,redis=orders-cache'
+beacon python app.py
+```
+
+For database `CLIENT` spans, Beacon uses the first nonblank string from
+`db.system.name`, then `db.system`. A match sets `db.system.alias` before
+export, replacing any manual alias. A miss leaves the span unchanged, even
+if the other system attribute would match. Peer and endpoint attributes,
+Resource, span name and trace context keep their original values. Standard
+SDK sampling, attribute limits and exporter settings still apply.
+
+Each comma-separated entry needs one `=`. Beacon trims ASCII whitespace,
+lowercases ASCII letters in system names and applies the
+[system aliases](https://github.com/beacon-observability/beacon-spec/blob/60a7141df8b00731bedee493f7daf7fb2c29b5e1/test-vectors/trace-db-service-mapping.json)
+once to both keys and span values. For example, `postgres` matches
+`postgresql`. Keys must match `[a-z][a-z0-9._-]*`. Aliases preserve case
+and internal spaces and must be nonempty and free of ASCII control characters.
+Unset or blank mappings disable the processor. Empty entries and identical
+duplicates are harmless. Malformed entries and keys with conflicting aliases
+are skipped with one startup warning that omits values.
+
+Supported with OpenTelemetry SDK 1.45.2 and Contrib 0.66b2. The exact scope
+names below have the prefix `opentelemetry.instrumentation.`:
+
+| Instrumentation | Scope suffixes |
+| --- | --- |
+| DB-API and SQL drivers | `dbapi`, `aiopg`, `aiopg.wrappers`, `asyncpg`, `mysql`, `mysqlclient`, `psycopg`, `psycopg2`, `pymssql`, `pymysql`, `sqlite3` |
+| ORM | `sqlalchemy`, `tortoiseorm` |
+| Other databases and caches | `cassandra`, `pymemcache`, `pymongo`, `redis` |
+
+Other scope names (including custom DB-API names), non-client spans and
+spans without system attributes are excluded. Scope matching uses the name.
+The versions above identify the supported package baseline. DBM uses the
+same mapping for its narrower set of SQL drivers. For PyMySQL, the span's
+system selects the alias even when the server banner identifies MariaDB.
+
+For a live check, install both the psycopg and redis extras, psycopg 3
+and redis-py. Run `python beacon-otel/tests/live_mapping.py PG1 PG2 REDIS1 REDIS2`
+from the repository root with four distinct private loopback ports. Both
+PostgreSQL instances must accept local connections to the postgres database
+as postgres, and both Redis instances must accept PING. The fixture supplies
+a test peer rule for the first port of each pair. It compares exported spans
+with mapping off and on and checks SQL via `current_query()`. Other scopes
+are covered at the SDK span boundary.
+
 ## Database monitoring (DBM) SQL comments
 
 Beacon Python 1.5.2 implements the [Beacon DBM contract](https://github.com/beacon-observability/beacon-spec/blob/96826568a93065c906321b1726124d141a2bcf5f/spec/trace-dbm-context-propagation.md).
@@ -92,9 +143,7 @@ produce one warning without values and default independently.
   over SQLCommenter on the supported DB-API and SQLAlchemy paths.
 - `service` adds available `db.namespace`, `db.system.alias`, `db.system.name`,
   `deployment.environment.name`, `server.address`, `service.name` and
-  `service.version`. Optional component mapping such as
-  `BEACON_SERVICE_MAPPING=postgresql=orders-db,mysql=catalog-db` also sets
-  `db.system.alias` on recording driver spans for these operations.
+  `service.version`. Component aliases use the startup mapping above.
 - `full` adds the database CLIENT span's W3C `traceparent` for direct
   executions, including unsampled spans with their actual flags. Unsampled
   traces may be unavailable downstream. Prepared SQL and calls without a

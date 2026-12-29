@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from beacon_otel import _dbapi, dbm
+from beacon_otel import _db_mapping, _dbapi, dbm
 
 from opentelemetry import trace
 from opentelemetry.instrumentation import dbapi
@@ -45,11 +45,14 @@ def instrument(
     class Tracer(dbapi.CursorTracer[dbapi.CursorT]):
         pass
 
+    mapping = {"mysql": "orders-db"}
+    if isinstance(provider, TracerProvider):
+        provider.add_span_processor(_db_mapping.AliasProcessor(mapping))
     _dbapi._install(
         SimpleNamespace(CursorTracer=Tracer),
         dbm.Config(mode),
         {SERVICE_NAME: service},
-        {"mysql": "orders-db"},
+        mapping,
     )
     monkeypatch.setattr(dbapi, "CursorTracer", Tracer)
     integration = dbapi.DatabaseApiIntegration(
@@ -261,3 +264,19 @@ def test_plan_guard(system: str) -> None:
         traceparent="00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
     )
     assert "db.system.name=" in wire and "traceparent" not in wire
+
+
+def test_mariadb_banner_keeps_span_alias(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = TracerProvider()
+    exporter = InMemorySpanExporter()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    cursor = instrument(monkeypatch, provider, mode="service")
+    monkeypatch.setattr(cursor.connection, "server_version", "11-MariaDB")
+    wire, _ = cursor.execute("SELECT 1")
+    (span,) = exporter.get_finished_spans()
+    assert span.attributes["db.system"] == "mysql"
+    assert span.attributes["db.system.alias"] == "orders-db"
+    assert "db.system.name='mariadb'" in wire
+    assert "db.system.alias='orders-db'" in wire

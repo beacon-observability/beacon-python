@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
-from functools import lru_cache
 from typing import Any
 
-from beacon_otel import dbm
+from beacon_otel import _db_mapping, dbm
 from wrapt import register_post_import_hook
 
 from opentelemetry import trace
@@ -61,7 +60,11 @@ def _rewrite(
         if client and span.is_recording()
         else None
     )
-    attrs = attrs or integration.span_attributes
+    if attrs is None:
+        attrs = {
+            dbm.DB_SYSTEM: integration.database_system,
+            **integration.span_attributes,
+        }
     attributes = {
         **resource,
         DB_SYSTEM_NAME: dbm.first(attrs, DB_SYSTEM_NAME, dbm.DB_SYSTEM)
@@ -78,12 +81,11 @@ def _rewrite(
         in getattr(cursor.connection, "server_version", "").lower()
     ):
         attributes[DB_SYSTEM_NAME] = "mariadb"
-    system = dbm.normalize(dbm.first(attributes, DB_SYSTEM_NAME))
-    alias = dbm.first(attributes, dbm.ALIAS) or mapping.get(system)
+    # The server banner can refine the SQL dialect (e.g. MariaDB), but
+    # component identity always follows the instrumented span's system.
+    alias = _db_mapping.resolve(mapping, attrs)
     if alias:
         attributes[dbm.ALIAS] = alias
-        if client and span.is_recording():
-            span.set_attribute(dbm.ALIAS, alias)
 
     prepared = batch or _prepared(driver, cursor, kwargs)
     # Psycopg parses percent placeholders for each prepared batch. Check
@@ -214,20 +216,17 @@ def _disable_orm_commenter(module: Any) -> None:
     module.EngineTracer.__init__ = initialize
 
 
-@lru_cache(maxsize=1)
-def configure() -> None:
+def configure(mapping: dict[str, str]) -> None:
     config = dbm.parse(os.environ)
     if not dbm.first(os.environ, "BEACON_DBM_PROPAGATION_MODE"):
         return
     resource = {}
-    mapping = {}
     if config.propagation_mode != "disabled":
         identity = (
             getattr(trace.get_tracer_provider(), "resource", None)
             or Resource.create()
         )
         resource = dbm.resource_fields(identity.attributes)
-        mapping = dbm.aliases(os.environ.get("BEACON_SERVICE_MAPPING", ""))
     register_post_import_hook(
         lambda module: _install(module, config, resource, mapping),
         "opentelemetry.instrumentation.dbapi",
