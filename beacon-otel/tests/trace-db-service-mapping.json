@@ -1,0 +1,317 @@
+{
+  "system_aliases": {
+    "adabas": "softwareag.adabas",
+    "cosmosdb": "azure.cosmosdb",
+    "db2": "ibm.db2",
+    "dynamodb": "aws.dynamodb",
+    "firebird": "firebirdsql",
+    "h2": "h2database",
+    "hanadb": "sap.hana",
+    "informix": "ibm.informix",
+    "ingres": "actian.ingres",
+    "intersystems_cache": "intersystems.cache",
+    "maxdb": "sap.maxdb",
+    "mssql": "microsoft.sql_server",
+    "netezza": "ibm.netezza",
+    "oracle": "oracle.db",
+    "postgres": "postgresql",
+    "redshift": "aws.redshift",
+    "spanner": "gcp.spanner"
+  },
+  "cases": [
+    {
+      "name": "Stable SQL Server",
+      "config": "mssql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "microsoft.sql_server"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-db"
+        }
+      }
+    },
+    {
+      "name": "Legacy SQL Server",
+      "config": "mssql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system": "mssql"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-db"
+        }
+      }
+    },
+    {
+      "name": "Dual-emitted SQL Server",
+      "config": "mssql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "microsoft.sql_server",
+        "db.system": "mssql"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-db"
+        }
+      }
+    },
+    {
+      "name": "Unmatched stable value wins",
+      "config": "postgresql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "mysql",
+        "db.system": "postgres"
+      },
+      "expected": {
+        "attributes": {}
+      }
+    },
+    {
+      "name": "ASCII blank stable value falls back",
+      "config": "postgresql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": " \t\r\n\u000b\f",
+        "db.system": "postgres"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-db"
+        }
+      }
+    },
+    {
+      "name": "Missing stable value falls back",
+      "config": "postgresql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system": "POSTGRES"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-db"
+        }
+      }
+    },
+    {
+      "name": "Non-string stable value falls back",
+      "config": "postgresql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": 42,
+        "db.system": "postgres"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-db"
+        }
+      }
+    },
+    {
+      "name": "Non-ASCII whitespace counts as a value",
+      "config": "postgresql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "\u00a0",
+        "db.system": "postgres"
+      },
+      "expected": {
+        "attributes": {}
+      }
+    },
+    {
+      "name": "Missing database system",
+      "config": "postgresql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {},
+      "expected": {
+        "attributes": {}
+      }
+    },
+    {
+      "name": "Peer name resolved by endpoint rule",
+      "config": "postgresql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "postgresql",
+        "peer.service": "billing-db"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-db"
+        }
+      }
+    },
+    {
+      "name": "No peer name resolved",
+      "config": "postgresql=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "postgresql"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-db"
+        }
+      }
+    },
+    {
+      "name": "Unsupported instrumentation",
+      "config": "postgresql=orders-db",
+      "supported": false,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "postgresql"
+      },
+      "expected": {
+        "attributes": {}
+      }
+    },
+    {
+      "name": "Non-client span",
+      "config": "postgresql=orders-db",
+      "supported": true,
+      "span_kind": "INTERNAL",
+      "attributes": {
+        "db.system.name": "postgresql"
+      },
+      "expected": {
+        "attributes": {}
+      }
+    },
+    {
+      "name": "Unset configuration",
+      "config": null,
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "postgresql"
+      },
+      "expected": {
+        "attributes": {}
+      }
+    },
+    {
+      "name": "Blank configuration",
+      "config": " \t ",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "postgresql"
+      },
+      "expected": {
+        "attributes": {}
+      }
+    },
+    {
+      "name": "Identical normalized rules",
+      "config": " PostgreSQL = Orders DB , postgres=Orders DB ",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "postgresql"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "Orders DB"
+        }
+      }
+    },
+    {
+      "name": "Conflict after normalization",
+      "config": "postgresql=orders-db,postgres=other-db,postgresql=orders-db,redis=orders-cache",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "postgresql"
+      },
+      "expected": {
+        "attributes": {}
+      }
+    },
+    {
+      "name": "Valid rule after conflict and malformed entries",
+      "config": "postgresql=orders-db,postgres=other-db, invalid, redis=orders-cache",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "redis"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-cache"
+        }
+      }
+    },
+    {
+      "name": "Ignore entries with multiple equals",
+      "config": "postgresql=bad=value,postgres=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "postgresql"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-db"
+        }
+      }
+    },
+    {
+      "name": "Ignore control characters in alias",
+      "config": "postgresql=bad\u0000name,postgres=orders-db",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "postgresql"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "orders-db"
+        }
+      }
+    },
+    {
+      "name": "Removed legacy value has no implicit replacement",
+      "config": "cache=legacy-cache",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "intersystems.cache"
+      },
+      "expected": {
+        "attributes": {}
+      }
+    },
+    {
+      "name": "Lookup does not chain",
+      "config": "postgresql=redis,redis=orders-cache",
+      "supported": true,
+      "span_kind": "CLIENT",
+      "attributes": {
+        "db.system.name": "postgresql"
+      },
+      "expected": {
+        "attributes": {
+          "db.system.alias": "redis"
+        }
+      }
+    }
+  ]
+}
